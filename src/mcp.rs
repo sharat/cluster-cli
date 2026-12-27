@@ -28,10 +28,20 @@ const MCP_SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Debug, Serialize, Deserialize)]
 struct JsonRpcRequest {
     jsonrpc: String,
+    /// `None` only when the member is absent (a notification); an explicit
+    /// `null` is still a request.
+    #[serde(default, deserialize_with = "present")]
     id: Option<Value>,
     method: String,
     params: Option<Value>,
 }
+
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
+}
+
+/// JSON-RPC "Method not found".
+const METHOD_NOT_FOUND: i32 = -32601;
 
 #[derive(Debug, Serialize)]
 struct JsonRpcResponse {
@@ -483,33 +493,56 @@ impl ClusterMcpServer {
         }
     }
 
-    async fn handle_request(&self, req: JsonRpcRequest) -> JsonRpcResponse {
-        let id = req.id.clone();
+    /// The response to `req`, or `None` for a notification (a message without
+    /// an `id`, such as `notifications/initialized`), which must not be
+    /// answered. Every method served here only reads, so a notification has
+    /// nothing to do either.
+    async fn handle_request(&self, req: JsonRpcRequest) -> Option<JsonRpcResponse> {
+        let id = Some(req.id?);
+        let failure = |code, message: String| Some(JsonRpcError { code, message });
 
-        let result = match req.method.as_str() {
-            "initialize" => Ok(self.handle_initialize()),
-            "tools/list" => Ok(self.handle_list_tools()),
+        let (result, error) = match req.method.as_str() {
+            "initialize" => (Some(self.handle_initialize()), None),
+            "ping" => (Some(json!({})), None),
+            "tools/list" => (Some(self.handle_list_tools()), None),
             "tools/call" => {
                 let params = req.params.unwrap_or(json!({}));
                 let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
 
-                self.handle_call_tool(name, arguments).await
+                match self.handle_call_tool(name, arguments).await {
+                    Ok(result) => (Some(result), None),
+                    Err(err) => (None, failure(-32000, err.to_string())),
+                }
             }
-            _ => Err(anyhow::anyhow!("Unknown method: {}", req.method)),
+            method => (None, failure(METHOD_NOT_FOUND, format!("Method not found: {method}"))),
         };
 
-        match result {
-            Ok(res) => {
-                JsonRpcResponse { jsonrpc: "2.0".to_string(), id, result: Some(res), error: None }
+        Some(JsonRpcResponse { jsonrpc: "2.0".to_string(), id, result, error })
+    }
+
+    /// Answer newline-delimited JSON-RPC messages until `input` ends.
+    async fn serve(&self, input: impl BufRead, mut output: impl Write) -> Result<()> {
+        for line in input.lines() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
             }
-            Err(err) => JsonRpcResponse {
-                jsonrpc: "2.0".to_string(),
-                id,
-                result: None,
-                error: Some(JsonRpcError { code: -32000, message: err.to_string() }),
-            },
+
+            let request: JsonRpcRequest = match serde_json::from_str(&line) {
+                Ok(req) => req,
+                Err(e) => {
+                    eprintln!("Failed to parse request: {}", e);
+                    continue;
+                }
+            };
+
+            if let Some(response) = self.handle_request(request).await {
+                writeln!(output, "{}", serde_json::to_string(&response)?)?;
+                output.flush()?;
+            }
         }
+        Ok(())
     }
 }
 
@@ -539,34 +572,8 @@ fn verify_arguments(arguments: &Value) -> Result<VerifyOptions> {
 }
 
 pub async fn run_mcp_server(config: Config) -> Result<()> {
-    let server = ClusterMcpServer::new(config);
-    let stdin = io::stdin();
-    let mut stdout = io::stdout();
-
     eprintln!("Starting cluster-cli MCP server v{}", MCP_SERVER_VERSION);
-
-    for line in stdin.lock().lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
-        }
-
-        let request: JsonRpcRequest = match serde_json::from_str(&line) {
-            Ok(req) => req,
-            Err(e) => {
-                eprintln!("Failed to parse request: {}", e);
-                continue;
-            }
-        };
-
-        let response = server.handle_request(request).await;
-        let response_str = serde_json::to_string(&response)?;
-
-        writeln!(stdout, "{}", response_str)?;
-        stdout.flush()?;
-    }
-
-    Ok(())
+    ClusterMcpServer::new(config).serve(io::stdin().lock(), io::stdout()).await
 }
 
 #[cfg(test)]
@@ -597,5 +604,42 @@ mod tests {
         ] {
             assert!(verify_arguments(&arguments).is_err(), "{arguments}");
         }
+    }
+
+    /// Feed `messages` to the server loop and collect what it writes back.
+    async fn exchange(messages: &[&str]) -> Vec<Value> {
+        let input = messages.join("\n");
+        let mut output = Vec::new();
+        ClusterMcpServer::new(Config::default())
+            .serve(input.as_bytes(), &mut output)
+            .await
+            .unwrap();
+        let output = String::from_utf8(output).unwrap();
+        output.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn notifications_get_no_response() {
+        let responses = exchange(&[
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/unknown"}"#,
+            r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#,
+        ])
+        .await;
+        assert_eq!(responses, [json!({"jsonrpc": "2.0", "id": 7, "result": {}})]);
+    }
+
+    #[tokio::test]
+    async fn unknown_methods_are_method_not_found() {
+        let responses = exchange(&[
+            r#"{"jsonrpc":"2.0","id":"a","method":"resources/list"}"#,
+            r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#,
+        ])
+        .await;
+        assert_eq!(responses[0]["error"]["code"], -32601);
+        assert_eq!(responses[0]["id"], "a");
+        assert!(responses[0].get("result").is_none());
+        assert_eq!(responses[1], json!({"jsonrpc": "2.0", "id": null, "result": {}}));
     }
 }
