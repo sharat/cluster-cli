@@ -449,6 +449,7 @@ The current implementation collects:
 - Namespaces
 - Current context name
 - Workload summaries
+- ReplicaSets and ControllerRevisions (for `cluster verify`)
 - APIServices, PersistentVolumes, and Namespaces (for cluster-wide checks)
 - Custom resources listed in `crd_checks`
 - For `cluster delivery`: Argo CD Applications, Flux resources, Helm storage Secrets and ConfigMaps (names and labels only), and Deployments, StatefulSets and DaemonSets
@@ -459,6 +460,15 @@ It also derives additional signals from pod and node payloads, such as:
 - Incident buckets
 - Namespace resource totals
 - Probe failure counters inferred from events
+
+## Deploy Verification
+
+- `cluster verify <kind>/<name>` checks a Deployment, StatefulSet or DaemonSet rollout for CI/CD pipelines, using only `kubectl get`
+- Waits for the rollout to complete, then watches the new pods for `--settle` (default `60s`)
+- Fails on crash loops, OOM kills, image pull and configuration errors, rising restarts, unready pods, an exceeded progress deadline, and new Warning events at or above `--fail-on`
+- Reports the revision and image change, replica counts, and per-finding likely causes with next commands; `--json` for machines
+- Exit codes: `0` healthy, `1` failed, `2` timed out, paused or not verifiable, `3` usage or kubectl error
+- Also available as the MCP `verify_rollout` tool
 
 ## Runtime Behavior
 
