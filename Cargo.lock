@@ -1058,6 +1058,7 @@ dependencies = [
  "clap",
  "dirs 7.0.0",
  "futures",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",

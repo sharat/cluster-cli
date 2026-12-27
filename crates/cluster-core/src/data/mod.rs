@@ -5,9 +5,11 @@ pub mod fetcher;
 pub mod health;
 pub mod incidents;
 pub mod models;
+pub mod prometheus;
 pub mod rightsizing;
 pub mod store;
 pub mod timeline;
+pub mod usage;
 pub mod watch;
 
 #[cfg(test)]

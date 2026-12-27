@@ -127,6 +127,28 @@ pub enum Commands {
 
     /// Start an MCP server over stdio
     Mcp,
+
+    /// Compare each workload's requests with its usage and suggest requests
+    Rightsizing {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+
+        /// Prometheus lookback, e.g. 12h or 7d (default: [prometheus].window, then 7d)
+        #[arg(long)]
+        window: Option<String>,
+
+        /// Prometheus usage percentile, above 0 and at most 1 (default: 0.95)
+        #[arg(long)]
+        percentile: Option<f64>,
+
+        /// Prometheus base URL; overrides CLUSTER_PROMETHEUS_URL and [prometheus].url
+        #[arg(long, value_name = "URL")]
+        prometheus_url: Option<String>,
+
+        #[command(flatten)]
+        kubectl_opts: KubectlOptions,
+    },
 }
 
 #[derive(Parser, Clone)]
@@ -186,6 +208,34 @@ mod tests {
             panic!("expected the logs command");
         };
         assert_eq!(tail, 20);
+        assert_eq!(kubectl_opts.namespace.as_deref(), Some("prod"));
+    }
+
+    #[test]
+    fn rightsizing_takes_prometheus_flags() {
+        let cli = Cli::try_parse_from([
+            "cluster",
+            "rightsizing",
+            "--json",
+            "-n",
+            "prod",
+            "--window",
+            "12h",
+            "--percentile",
+            "0.99",
+            "--prometheus-url",
+            "http://localhost:9090",
+        ])
+        .unwrap();
+        let Some(Commands::Rightsizing { json, window, percentile, prometheus_url, kubectl_opts }) =
+            cli.command
+        else {
+            panic!("expected the rightsizing command");
+        };
+        assert!(json);
+        assert_eq!(window.as_deref(), Some("12h"));
+        assert_eq!(percentile, Some(0.99));
+        assert_eq!(prometheus_url.as_deref(), Some("http://localhost:9090"));
         assert_eq!(kubectl_opts.namespace.as_deref(), Some("prod"));
     }
 

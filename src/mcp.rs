@@ -9,6 +9,8 @@ use crate::data::diagnosis::diagnose_pod;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
 use crate::data::models::{ClusterSignals, ClusterSnapshot};
+use crate::data::prometheus::Overrides;
+use crate::data::usage;
 use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
@@ -203,6 +205,18 @@ impl ClusterMcpServer {
                     "inputSchema": {
                         "type": "object",
                         "properties": {}
+                    }
+                },
+                {
+                    "name": "get_rightsizing",
+                    "description": "Compare each workload's CPU and memory requests with its usage and suggest requests. Uses a usage percentile from Prometheus when the user configured one, otherwise a single kubectl top sample; usage_source says which.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "namespace": {"type": "string", "description": "Kubernetes namespace"},
+                            "window": {"type": "string", "description": "Prometheus lookback such as 12h or 7d (default: configured window, then 7d)"},
+                            "percentile": {"type": "number", "description": "Prometheus usage percentile, above 0 and at most 1 (default: 0.95)"}
+                        }
                     }
                 }
             ]
@@ -426,6 +440,27 @@ impl ClusterMcpServer {
                     "content": [{
                         "type": "text",
                         "text": serde_json::to_string_pretty(&result)?
+                    }]
+                }))
+            }
+
+            "get_rightsizing" => {
+                let ns = namespace
+                    .or_else(|| Some(self.config.namespace.as_str()).filter(|ns| !ns.is_empty()))
+                    .unwrap_or("default");
+                // No URL argument: a client must not be able to redirect the
+                // configured token.
+                let overrides = Overrides {
+                    url: None,
+                    window: arguments.get("window").and_then(|v| v.as_str()),
+                    percentile: arguments.get("percentile").and_then(|v| v.as_f64()),
+                };
+                let result = usage::rightsizing(ns, &self.config.prometheus, overrides).await?;
+                let json_output = JsonOutput::new(result.report());
+                Ok(json!({
+                    "content": [{
+                        "type": "text",
+                        "text": serde_json::to_string_pretty(&json_output)?
                     }]
                 }))
             }

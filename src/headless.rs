@@ -7,6 +7,8 @@ use crate::data::collector;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
 use crate::data::models::{ClusterSignals, ClusterSnapshot};
+use crate::data::prometheus::Overrides;
+use crate::data::usage::{self, Resources, RightsizingReport};
 use crate::json_output::{
     JsonOutput, build_health_output, build_incidents_output, build_nodes_output, build_pods_output,
 };
@@ -246,4 +248,90 @@ pub async fn handle_logs(
     }
 
     Ok(())
+}
+
+pub async fn handle_rightsizing(
+    kubectl_opts: &KubectlOptions,
+    config: &Config,
+    overrides: Overrides<'_>,
+    json: bool,
+) -> Result<()> {
+    let namespace = kubectl_opts
+        .namespace
+        .clone()
+        .or_else(|| (!config.namespace.is_empty()).then(|| config.namespace.clone()))
+        .unwrap_or_else(|| "default".to_string());
+
+    let run = usage::rightsizing(&namespace, &config.prometheus, overrides);
+    let result = match &kubectl_opts.context {
+        Some(context) => collector::with_context(context.clone(), run).await?,
+        None => run.await?,
+    };
+    let report = result.report();
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&JsonOutput::new(report))?);
+    } else {
+        print!("{}", rightsizing_text(&report));
+    }
+    Ok(())
+}
+
+/// The human-readable form of `cluster rightsizing`.
+fn rightsizing_text(report: &RightsizingReport) -> String {
+    let pair = |r: Resources| format!("{}m / {}Mi", r.cpu_millicores, r.memory_mb);
+    let source = &report.usage_source;
+    let mut lines = vec![
+        "Right-sizing".to_string(),
+        "============".to_string(),
+        format!("Namespace: {}", report.namespace),
+    ];
+    match (&source.window, source.percentile) {
+        (Some(window), Some(percentile)) => lines.push(format!(
+            "Usage:     p{} over {window} from Prometheus",
+            (percentile * 10_000.0).round() / 100.0
+        )),
+        _ => lines.push("Usage:     kubectl top (one current sample)".to_string()),
+    }
+    if let Some(reason) = &source.fallback_reason {
+        lines.push(format!("Note:      {reason}"));
+    }
+    lines.extend(report.notes.iter().map(|note| format!("Note:      {note}")));
+    lines.push(String::new());
+    lines.push(format!(
+        "{:<40} {:<18} {:<18} {:<18} {:<18} {}",
+        "WORKLOAD", "VERDICT", "REQUESTED", "USED", "MAX", "SUGGESTED PER POD"
+    ));
+    for workload in &report.workloads {
+        let suggested = |value: Option<u64>, unit: &str, at_limit: bool| {
+            value.map(|v| format!("{v}{unit}{}", if at_limit { "*" } else { "" }))
+        };
+        let suggestion: Vec<String> = [
+            suggested(workload.suggestion.cpu_millicores, "m", workload.at_limit.cpu),
+            suggested(workload.suggestion.memory_mb, "Mi", workload.at_limit.memory),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        lines.push(format!(
+            "{:<40} {:<18} {:<18} {:<18} {:<18} {}",
+            format!("{}/{}", workload.kind, workload.name),
+            workload.verdict,
+            pair(workload.requests),
+            workload.usage.map_or_else(|| "-".to_string(), pair),
+            workload.max_usage.map_or_else(|| "-".to_string(), pair),
+            suggestion.join(" ")
+        ));
+    }
+    lines.push(String::new());
+    lines.push(format!(
+        "Reclaimable: {}   Flagged workloads: {}",
+        pair(report.summary.reclaimable),
+        report.summary.workloads_flagged
+    ));
+    if report.workloads.iter().any(|w| w.at_limit.cpu || w.at_limit.memory) {
+        lines.push("* capped at the current limit; raise the limit too".to_string());
+    }
+    lines.push(String::new());
+    lines.join("\n")
 }

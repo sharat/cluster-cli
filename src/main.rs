@@ -129,6 +129,14 @@ async fn main() -> Result<()> {
             Commands::Mcp => {
                 return mcp::run_mcp_server(config).await;
             }
+            Commands::Rightsizing { json, window, percentile, prometheus_url, kubectl_opts } => {
+                let overrides = data::prometheus::Overrides {
+                    url: prometheus_url.as_deref(),
+                    window: window.as_deref(),
+                    percentile: *percentile,
+                };
+                return headless::handle_rightsizing(kubectl_opts, &config, overrides, *json).await;
+            }
         }
     }
 
