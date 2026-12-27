@@ -143,7 +143,7 @@ pub fn build_incident_buckets(signals: &ClusterSignals) -> Vec<IncidentBucket> {
     buckets
 }
 
-fn canonical_event_reason(event: &ClusterEvent) -> Option<(&str, IncidentSeverity)> {
+pub(crate) fn canonical_event_reason(event: &ClusterEvent) -> Option<(&str, IncidentSeverity)> {
     if event.event_type != crate::data::models::EventType::Warning {
         return None;
     }

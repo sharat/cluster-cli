@@ -9,10 +9,18 @@ use crate::data::diagnosis::diagnose_pod;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
 use crate::data::models::{ClusterSignals, ClusterSnapshot};
+use crate::data::verify::{self, FailOn, VerifyOptions, WorkloadRef};
 use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
 };
+
+/// `verify_rollout` blocks the (sequential) server while it polls, so its
+/// durations are capped far below the CLI defaults.
+const MCP_VERIFY_TIMEOUT_SECS: u64 = 60;
+const MCP_VERIFY_MAX_TIMEOUT_SECS: u64 = 120;
+const MCP_VERIFY_SETTLE_SECS: u64 = 15;
+const MCP_VERIFY_MAX_SETTLE_SECS: u64 = 30;
 
 const MCP_SERVER_NAME: &str = "cluster-cli";
 const MCP_SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -91,6 +99,20 @@ impl ClusterMcpServer {
             resource_problems: vec![],
             metrics_sampled: true,
         })
+    }
+
+    async fn verify_rollout(&self, arguments: &Value) -> Result<verify::VerifyReport> {
+        let text = |key: &str| arguments.get(key).and_then(Value::as_str);
+        let request = verify_arguments(arguments)?;
+        let run = async {
+            let namespace =
+                crate::headless::verify_namespace(text("namespace"), &self.config).await?;
+            verify::verify(VerifyOptions { namespace, ..request }, |_, _| {}).await
+        };
+        match text("context") {
+            Some(context) => collector::with_context(context.to_string(), run).await,
+            None => run.await,
+        }
     }
 
     fn handle_initialize(&self) -> Value {
@@ -195,6 +217,23 @@ impl ClusterMcpServer {
                         "properties": {
                             "verbose": {"type": "boolean", "description": "Include detailed node conditions", "default": false}
                         }
+                    }
+                },
+                {
+                    "name": "verify_rollout",
+                    "description": "Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy (read-only). Waits for the rollout to complete and watches the new pods, so the call blocks for up to timeout_seconds + settle_seconds (at most 150s). Verdict is healthy, failed, or timeout (still progressing: call again).",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["deployment", "statefulset", "daemonset"]},
+                            "name": {"type": "string", "description": "Workload name"},
+                            "namespace": {"type": "string", "description": "Kubernetes namespace (defaults to the configured or context namespace)"},
+                            "context": {"type": "string", "description": "kubectl context"},
+                            "timeout_seconds": {"type": "integer", "default": MCP_VERIFY_TIMEOUT_SECS, "minimum": 0, "maximum": MCP_VERIFY_MAX_TIMEOUT_SECS},
+                            "settle_seconds": {"type": "integer", "default": MCP_VERIFY_SETTLE_SECS, "minimum": 0, "maximum": MCP_VERIFY_MAX_SETTLE_SECS},
+                            "fail_on": {"type": "string", "enum": ["critical", "warning"], "default": "critical"}
+                        },
+                        "required": ["kind", "name"]
                     }
                 },
                 {
@@ -410,6 +449,16 @@ impl ClusterMcpServer {
                 }))
             }
 
+            "verify_rollout" => {
+                let report = self.verify_rollout(&arguments).await?;
+                Ok(json!({
+                    "content": [{
+                        "type": "text",
+                        "text": serde_json::to_string_pretty(&JsonOutput::new(report))?
+                    }]
+                }))
+            }
+
             "list_contexts" => {
                 let contexts_output = collector::fetch_contexts().await?;
                 let current_context = collector::fetch_current_context().await.ok();
@@ -464,6 +513,31 @@ impl ClusterMcpServer {
     }
 }
 
+/// The `verify_rollout` arguments with durations capped; `namespace` is left
+/// for the caller to resolve.
+fn verify_arguments(arguments: &Value) -> Result<VerifyOptions> {
+    let text = |key: &str| arguments.get(key).and_then(Value::as_str);
+    let seconds = |key: &str, default: u64, max: u64| {
+        let value = arguments.get(key).and_then(Value::as_u64).unwrap_or(default);
+        std::time::Duration::from_secs(value.min(max))
+    };
+    let (Some(kind), Some(name)) = (text("kind"), text("name")) else {
+        anyhow::bail!("kind and name are required");
+    };
+    let fail_on = match text("fail_on") {
+        None | Some("critical") => FailOn::Critical,
+        Some("warning") => FailOn::Warning,
+        Some(other) => anyhow::bail!("fail_on must be critical or warning, got '{other}'"),
+    };
+    Ok(VerifyOptions {
+        target: WorkloadRef::new(kind, name).map_err(anyhow::Error::msg)?,
+        namespace: String::new(),
+        timeout: seconds("timeout_seconds", MCP_VERIFY_TIMEOUT_SECS, MCP_VERIFY_MAX_TIMEOUT_SECS),
+        settle: seconds("settle_seconds", MCP_VERIFY_SETTLE_SECS, MCP_VERIFY_MAX_SETTLE_SECS),
+        fail_on,
+    })
+}
+
 pub async fn run_mcp_server(config: Config) -> Result<()> {
     let server = ClusterMcpServer::new(config);
     let stdin = io::stdin();
@@ -493,4 +567,35 @@ pub async fn run_mcp_server(config: Config) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verify_rollout_durations_are_bounded() {
+        let options = verify_arguments(&json!({
+            "kind": "deployment", "name": "api",
+            "timeout_seconds": 3600, "settle_seconds": 600
+        }))
+        .unwrap();
+        assert_eq!((options.timeout.as_secs(), options.settle.as_secs()), (120, 30));
+
+        let options = verify_arguments(&json!({"kind": "sts", "name": "db"})).unwrap();
+        assert_eq!((options.timeout.as_secs(), options.settle.as_secs()), (60, 15));
+        assert_eq!(options.fail_on, FailOn::Critical);
+    }
+
+    #[test]
+    fn verify_rollout_rejects_bad_arguments() {
+        for arguments in [
+            json!({"name": "api"}),
+            json!({"kind": "pod", "name": "api"}),
+            json!({"kind": "deployment", "name": "--all"}),
+            json!({"kind": "deployment", "name": "api", "fail_on": "never"}),
+        ] {
+            assert!(verify_arguments(&arguments).is_err(), "{arguments}");
+        }
+    }
 }
