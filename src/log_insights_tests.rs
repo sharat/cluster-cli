@@ -104,14 +104,21 @@ fn mcp_keeps_one_short_example_and_text_output_lists_patterns() {
 #[test]
 fn mcp_arguments_are_validated() {
     let config = Config::default();
-    let request = mcp_request(&config, &json!({"workload": "deploy/api", "top": 999})).unwrap();
+    let request = mcp_request(&config, &json!({"workload": "deploy/api", "top": 50})).unwrap();
     assert_eq!(request.namespace, "default");
-    assert_eq!((request.tail, request.top), (500, 50));
+    assert_eq!((request.tail, request.top), (200, 50));
     for bad in [
         json!({}),
         json!({"pod_name": "a", "workload": "deploy/a"}),
         json!({"workload": "nope"}),
         json!({"pod_name": "a", "new_since": "1h", "since_deploy": true}),
+        json!({"pod_name": "deploy/a"}),
+        json!({"pod_name": "-flag"}),
+        json!({"pod_name": "a", "namespace": ""}),
+        json!({"pod_name": "a", "tail": 0}),
+        json!({"pod_name": "a", "tail": 10001}),
+        json!({"pod_name": "a", "tail": "5"}),
+        json!({"pod_name": "a", "top": 999}),
     ] {
         assert!(mcp_request(&config, &bad).is_err(), "{bad}");
     }

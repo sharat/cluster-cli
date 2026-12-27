@@ -382,7 +382,7 @@ cluster logs worker-0 -c log-shipper --tail 200
 
 ```bash
 # One pod
-cluster logs api-6d4f9-x2k --patterns --tail 2000
+cluster logs api-6d4f9-x2k --patterns --tail 1000
 
 # All pods of a workload (implies --patterns)
 cluster logs --workload deploy/api -n production --tail 1000
@@ -401,7 +401,7 @@ cluster logs --workload deploy/api --since-deploy --top 10 --json
 | `--top` | `<N>` | Patterns to show [default: 20] |
 | `--json` | flag | JSON output |
 
-`--tail` applies to each pod (at most 10000 in this mode) and `-c`, `-n` and `--context` work as for streaming. `--follow` cannot be combined with these flags. Without `-c`, `kubectl` picks a pod's default container.
+`--tail` applies to each pod (1 to 10000 in this mode). As for MCP `get_logs`, each pod's output is limited to 256 KiB and names must be plain lowercase Kubernetes names; a pod over the limit is reported in `pods[].error` (lower `--tail`). `-c`, `-n` and `--context` work as for streaming. `--follow` cannot be combined with these flags. Without `-c`, `kubectl` picks a pod's default container.
 
 Patterns are ranked with new errors first, then by line count weighted by level (error, warn, info, debug).
 

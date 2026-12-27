@@ -2,18 +2,20 @@
 //! patterns. Read-only: only `kubectl get` and `kubectl logs`.
 
 use anyhow::{Context as _, Result, bail};
-use chrono::{DateTime, Utc};
 use futures::future::join_all;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::data::collector::run_kubectl_output;
+use crate::data::collector::{
+    MAX_LOG_TAIL, MIN_LOG_TAIL, PodLogRequest, fetch_pod_logs, run_cmd, validate_namespace,
+    validate_pod_name,
+};
 use crate::data::log_patterns::{LogPattern, LogsConfig, Miner, TraceLinker, parse_since};
+use crate::data::timestamp::parse_rfc3339;
 
 /// Most pods read for one workload, newest first.
 pub const MAX_PODS: usize = 10;
-/// Most lines read per pod.
-pub const MAX_TAIL: usize = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkloadKind {
@@ -50,17 +52,11 @@ impl Workload {
             "ds" | "daemonset" | "daemonsets" => WorkloadKind::DaemonSet,
             _ => return Err(format!("unsupported workload kind '{kind}': use deploy, sts or ds")),
         };
-        if !valid_name(name) {
+        if validate_pod_name(name).is_err() {
             return Err(format!("invalid workload name '{name}'"));
         }
         Ok(Self { kind, name: name.to_string() })
     }
-}
-
-/// Kubernetes object names; in particular nothing kubectl would read as a flag.
-fn valid_name(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
 }
 
 #[derive(Debug, Clone)]
@@ -85,7 +81,7 @@ pub struct PatternRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewSince {
-    pub cutoff: DateTime<Utc>,
+    pub cutoff: Timestamp,
     /// `explicit` or `deploy`.
     pub source: String,
     /// Fetched lines at or before the cutoff. With none, newness is unknown.
@@ -117,7 +113,7 @@ pub struct LogReport {
 }
 
 async fn get_json(args: &[&str]) -> Result<Value> {
-    let output = run_kubectl_output(args).await?;
+    let output = run_cmd("kubectl", args).await?;
     serde_json::from_str(&output).context("kubectl returned invalid JSON")
 }
 
@@ -206,7 +202,7 @@ async fn workload_pods(namespace: &str, workload: &Workload) -> Result<Vec<Strin
 
 /// Creation time of the workload's current revision: the Deployment's
 /// ReplicaSet (or the ControllerRevision) with the highest revision number.
-fn latest_rollout(list: &Value, workload: &Workload) -> Option<DateTime<Utc>> {
+fn latest_rollout(list: &Value, workload: &Workload) -> Option<Timestamp> {
     let kind = match workload.kind {
         WorkloadKind::Deployment => "Deployment",
         WorkloadKind::StatefulSet => "StatefulSet",
@@ -226,13 +222,10 @@ fn latest_rollout(list: &Value, workload: &Workload) -> Option<DateTime<Utc>> {
             };
             (revision, str_at(item, "/metadata/creationTimestamp"))
         })
-        .and_then(|item| {
-            DateTime::parse_from_rfc3339(str_at(item, "/metadata/creationTimestamp")).ok()
-        })
-        .map(|time| time.with_timezone(&Utc))
+        .and_then(|item| parse_rfc3339(str_at(item, "/metadata/creationTimestamp")))
 }
 
-async fn deploy_time(namespace: &str, workload: &Workload) -> Result<DateTime<Utc>> {
+async fn deploy_time(namespace: &str, workload: &Workload) -> Result<Timestamp> {
     let resource = match workload.kind {
         WorkloadKind::Deployment => "replicasets",
         _ => "controllerrevisions",
@@ -243,14 +236,20 @@ async fn deploy_time(namespace: &str, workload: &Workload) -> Result<DateTime<Ut
     })
 }
 
-/// Read the logs of the target and mine them.
+/// Read the logs of the target and mine them. Every pod is read with
+/// [`fetch_pod_logs`], so its identifier, tail and output-size limits apply.
 pub async fn collect_patterns(request: &PatternRequest, logs: &LogsConfig) -> Result<LogReport> {
     let namespace = request.namespace.as_str();
-    let tail = request.tail.clamp(1, MAX_TAIL).to_string();
+    validate_namespace(namespace)?;
+    let container = request.container.as_deref();
+    let tail = request.tail as u64;
+    if !(MIN_LOG_TAIL..=MAX_LOG_TAIL).contains(&tail) {
+        bail!("tail must be from {MIN_LOG_TAIL} to {MAX_LOG_TAIL}");
+    }
     let explicit = request
         .new_since
         .as_deref()
-        .map(|value| parse_since(value, Utc::now()))
+        .map(|value| parse_since(value, Timestamp::now()))
         .transpose()
         .map_err(anyhow::Error::msg)?;
     let mut notes = Vec::new();
@@ -261,9 +260,7 @@ pub async fn collect_patterns(request: &PatternRequest, logs: &LogsConfig) -> Re
 
     let (mut names, workload) = match &request.target {
         LogTarget::Pod(name) => {
-            if !valid_name(name) {
-                bail!("invalid pod name '{name}'");
-            }
+            validate_pod_name(name)?;
             let workload = if request.since_deploy {
                 let pod = get_json(&["get", "pod", name, "-n", namespace, "-o", "json"]).await?;
                 Some(workload_of(&pod).with_context(|| {
@@ -295,14 +292,14 @@ pub async fn collect_patterns(request: &PatternRequest, logs: &LogsConfig) -> Re
         notes.push(format!("read the {MAX_PODS} newest of {pods_total} pods"));
     }
 
-    let outputs = join_all(names.iter().map(|name| {
-        let mut args = vec!["logs", name, "-n", namespace, "--tail", tail.as_str(), "--timestamps"];
-        if let Some(container) = &request.container {
-            args.extend(["-c", container.as_str()]);
-        }
-        async move { run_kubectl_output(&args).await }
-    }))
-    .await;
+    // Validate every request before reading anything.
+    let requests = names
+        .iter()
+        .map(|name| PodLogRequest::new(namespace, name, container, tail))
+        .collect::<Result<Vec<_>, _>>()?;
+    let outputs =
+        join_all(requests.into_iter().map(|request| fetch_pod_logs(request.with_timestamps())))
+            .await;
 
     let mut miner = Miner::new();
     let mut pods = Vec::with_capacity(names.len());
@@ -325,7 +322,8 @@ pub async fn collect_patterns(request: &PatternRequest, logs: &LogsConfig) -> Re
     }
     if let Some(err) = first_error {
         if pods.iter().all(|pod| pod.error.is_some()) {
-            return Err(err.into());
+            return Err(anyhow::Error::from(err)
+                .context("could not read logs; if they are too large, lower the tail"));
         }
         notes.push("some pods could not be read; see pods[].error".to_string());
     }
@@ -419,7 +417,7 @@ mod tests {
             rs("other", "11", "2026-03-01T00:00:00Z"),
         ]});
         let time = latest_rollout(&list, &deployment("api")).unwrap();
-        assert_eq!(time.to_rfc3339(), "2026-02-01T00:00:00+00:00");
+        assert_eq!(time.to_string(), "2026-02-01T00:00:00Z");
         assert_eq!(latest_rollout(&list, &deployment("missing")), None);
     }
 }

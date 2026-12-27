@@ -10,6 +10,12 @@ use tokio::time::timeout;
 
 use crate::data::models::*;
 
+mod pod_logs;
+pub use pod_logs::{
+    DEFAULT_LOG_TAIL, MAX_LOG_TAIL, MIN_LOG_TAIL, PodLogRequest, fetch_pod_logs,
+    validate_namespace, validate_pod_name,
+};
+
 const KUBECTL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Upper bound on concurrent kubectl processes across the whole process. One
@@ -1798,7 +1804,7 @@ pub fn newest_events<'a>(items: impl IntoIterator<Item = &'a Value>) -> Vec<&'a 
     // `lastTimestamp` does not. Unparsable timestamps sort oldest.
     let (mut warnings, mut normals): (Vec<_>, Vec<_>) = items
         .into_iter()
-        .map(|item| (chrono::DateTime::parse_from_rfc3339(event_timestamp(item)).ok(), item))
+        .map(|item| (super::timestamp::parse_rfc3339(event_timestamp(item)), item))
         .partition(|(_, item)| event_str(item, "/type") == Some("Warning"));
     warnings.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
     normals.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
@@ -2181,15 +2187,12 @@ fn daemonset_rollout_status(
 }
 
 fn calculate_age(timestamp: &str) -> String {
-    // Try RFC3339 first, then RFC2822, then other common formats
-    let parsed = chrono::DateTime::parse_from_rfc3339(timestamp)
-        .or_else(|_| chrono::DateTime::parse_from_rfc2822(timestamp));
+    // Try RFC 3339 first, then RFC 2822.
+    let parsed = super::timestamp::parse_rfc3339(timestamp)
+        .or_else(|| jiff::fmt::rfc2822::DateTimeParser::new().parse_timestamp(timestamp).ok());
 
-    if let Ok(t) = parsed {
-        let now = chrono::Utc::now();
-        // Use safe duration calculation to avoid panics
-        let duration = now.signed_duration_since(t);
-        let secs = duration.num_seconds().max(0);
+    if let Some(t) = parsed {
+        let secs = jiff::Timestamp::now().duration_since(t).as_secs().max(0);
 
         if secs < 60 {
             format!("{secs}s")
@@ -2209,11 +2212,6 @@ fn calculate_age(timestamp: &str) -> String {
 pub async fn fetch_contexts() -> Result<Vec<String>, KubectlError> {
     let output = run_cmd("kubectl", &["config", "get-contexts", "-o", "name"]).await?;
     Ok(output.lines().map(|s| s.trim().to_string()).collect())
-}
-
-/// Run kubectl command and return output (for MCP server use)
-pub async fn run_kubectl_output(args: &[&str]) -> Result<String, KubectlError> {
-    run_cmd("kubectl", args).await
 }
 
 #[cfg(test)]

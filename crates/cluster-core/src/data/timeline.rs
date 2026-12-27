@@ -1,8 +1,8 @@
-use chrono::{DateTime, FixedOffset};
-
 use crate::data::models::{
     ClusterEvent, ClusterSnapshot, ConditionStatus, EventType, IncidentSeverity, NodeMetric,
 };
+
+use super::timestamp::{parse_rfc3339, unix_seconds, utc_now_rfc3339};
 
 /// A single entry in the incident timeline, representing a significant cluster event.
 #[derive(Debug, Clone, PartialEq)]
@@ -172,7 +172,7 @@ pub fn build_timeline(snapshot: &ClusterSnapshot) -> Vec<TimelineEntry> {
             if container.restart_count > 0 {
                 // Estimate timestamp for restarts (we don't have exact timestamps from kubectl)
                 // Use the snapshot timestamp as a best-effort approach
-                let estimated_timestamp = chrono::Utc::now().to_rfc3339();
+                let estimated_timestamp = utc_now_rfc3339();
 
                 entries.push(TimelineEntry {
                     timestamp: estimated_timestamp,
@@ -198,7 +198,7 @@ pub fn build_timeline(snapshot: &ClusterSnapshot) -> Vec<TimelineEntry> {
 
             if let Some(reason) = &container.last_termination_reason {
                 if reason == "OOMKilled" {
-                    let estimated_timestamp = chrono::Utc::now().to_rfc3339();
+                    let estimated_timestamp = utc_now_rfc3339();
 
                     entries.push(TimelineEntry {
                         timestamp: estimated_timestamp,
@@ -219,7 +219,7 @@ pub fn build_timeline(snapshot: &ClusterSnapshot) -> Vec<TimelineEntry> {
         }
 
         if pod.crash_looping {
-            let estimated_timestamp = chrono::Utc::now().to_rfc3339();
+            let estimated_timestamp = utc_now_rfc3339();
 
             entries.push(TimelineEntry {
                 timestamp: estimated_timestamp,
@@ -327,7 +327,7 @@ fn extract_namespace_from_event(_event: &ClusterEvent) -> String {
 
 /// Add timeline entries for unhealthy node conditions.
 fn add_node_condition_entries(entries: &mut Vec<TimelineEntry>, node: &NodeMetric) {
-    let timestamp = chrono::Utc::now().to_rfc3339();
+    let timestamp = utc_now_rfc3339();
 
     if !node.ready {
         entries.push(TimelineEntry {
@@ -399,11 +399,8 @@ fn add_node_condition_entries(entries: &mut Vec<TimelineEntry>, node: &NodeMetri
 
 /// Compare two RFC3339 timestamps, with fallback to string comparison.
 fn compare_timestamps(a: &str, b: &str) -> std::cmp::Ordering {
-    match (
-        DateTime::<FixedOffset>::parse_from_rfc3339(a),
-        DateTime::<FixedOffset>::parse_from_rfc3339(b),
-    ) {
-        (Ok(a_dt), Ok(b_dt)) => a_dt.cmp(&b_dt),
+    match (parse_rfc3339(a), parse_rfc3339(b)) {
+        (Some(a_dt), Some(b_dt)) => a_dt.cmp(&b_dt),
         _ => a.cmp(b),
     }
 }
@@ -475,12 +472,9 @@ fn extract_workload_key(resource_name: &str) -> &str {
 /// Check if a timestamp is within the time window of another timestamp.
 #[allow(dead_code)]
 fn timestamp_within_window(ts1: &str, ts2: &str, window_secs: i64) -> bool {
-    match (
-        DateTime::<FixedOffset>::parse_from_rfc3339(ts1),
-        DateTime::<FixedOffset>::parse_from_rfc3339(ts2),
-    ) {
-        (Ok(dt1), Ok(dt2)) => {
-            let diff = (dt1.timestamp() - dt2.timestamp()).abs();
+    match (parse_rfc3339(ts1), parse_rfc3339(ts2)) {
+        (Some(dt1), Some(dt2)) => {
+            let diff = (unix_seconds(dt1) - unix_seconds(dt2)).abs();
             diff <= window_secs
         }
         _ => false,
@@ -549,14 +543,14 @@ fn is_likely_precursor(
     }
 
     // Check if the entry happened before the incident and within the time window
-    let entry_ts = match DateTime::<FixedOffset>::parse_from_rfc3339(&entry.timestamp) {
-        Ok(dt) => dt,
-        Err(_) => return false,
+    let entry_ts = match parse_rfc3339(&entry.timestamp) {
+        Some(dt) => dt,
+        None => return false,
     };
 
-    let incident_ts = match DateTime::<FixedOffset>::parse_from_rfc3339(incident_timestamp) {
-        Ok(dt) => dt,
-        Err(_) => return false,
+    let incident_ts = match parse_rfc3339(incident_timestamp) {
+        Some(dt) => dt,
+        None => return false,
     };
 
     // Entry must be before the incident
@@ -565,7 +559,7 @@ fn is_likely_precursor(
     }
 
     // Entry must be within the precursor window
-    let time_diff = (incident_ts.timestamp() - entry_ts.timestamp()).abs();
+    let time_diff = (unix_seconds(incident_ts) - unix_seconds(entry_ts)).abs();
     if time_diff > window_secs {
         return false;
     }

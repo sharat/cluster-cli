@@ -24,9 +24,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::data::timestamp::parse_rfc3339;
 
 const WILD: &str = "<*>";
 const MAX_LINE_CHARS: usize = 2000;
@@ -130,8 +132,8 @@ pub struct LogPattern {
     pub template: String,
     pub level: LogLevel,
     pub count: u64,
-    pub first_seen: Option<DateTime<Utc>>,
-    pub last_seen: Option<DateTime<Utc>>,
+    pub first_seen: Option<Timestamp>,
+    pub last_seen: Option<Timestamp>,
     /// First seen after the "new since" cutoff.
     pub new: bool,
     /// Lines per pod.
@@ -158,7 +160,7 @@ pub struct Miner {
     buckets: HashMap<(LogLevel, usize, String, String), Vec<usize>>,
     exact: HashMap<(LogLevel, String), usize>,
     lines: u64,
-    timestamps: Vec<DateTime<Utc>>,
+    timestamps: Vec<Timestamp>,
 }
 
 /// Mined patterns, ranked, with the totals needed to report on them.
@@ -282,7 +284,7 @@ impl Miner {
 
     /// Mark new patterns, attach trace links and rank: new errors first, then
     /// by count weighted by level.
-    pub fn finish(self, cutoff: Option<DateTime<Utc>>, linker: Option<&TraceLinker>) -> Mined {
+    pub fn finish(self, cutoff: Option<Timestamp>, linker: Option<&TraceLinker>) -> Mined {
         let baseline_lines = cutoff
             .map(|cutoff| self.timestamps.iter().filter(|ts| **ts <= cutoff).count() as u64)
             .unwrap_or(0);
@@ -339,11 +341,11 @@ fn merge_token(a: &str, b: &str) -> String {
 }
 
 /// Split off the RFC3339 timestamp added by `kubectl logs --timestamps`.
-pub fn split_timestamp(line: &str) -> (Option<DateTime<Utc>>, &str) {
+pub fn split_timestamp(line: &str) -> (Option<Timestamp>, &str) {
     let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
-    match DateTime::parse_from_rfc3339(first) {
-        Ok(ts) => (Some(ts.with_timezone(&Utc)), rest),
-        Err(_) => (None, line),
+    match parse_rfc3339(first) {
+        Some(ts) => (Some(ts), rest),
+        None => (None, line),
     }
 }
 
@@ -382,9 +384,9 @@ fn truncate(line: &str, max: usize) -> String {
 
 /// Parse a "new since" cutoff: an RFC3339 time, or a duration before `now`
 /// such as `90s`, `15m`, `2h`, `1d` or `1h30m`.
-pub fn parse_since(value: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>, String> {
-    if let Ok(time) = DateTime::parse_from_rfc3339(value) {
-        return Ok(time.with_timezone(&Utc));
+pub fn parse_since(value: &str, now: Timestamp) -> Result<Timestamp, String> {
+    if let Some(time) = parse_rfc3339(value) {
+        return Ok(time);
     }
     let invalid = || format!("invalid time '{value}': use RFC3339 or a duration such as 15m or 2h");
     let mut rest = value;
@@ -406,9 +408,7 @@ pub fn parse_since(value: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>, Str
     if value.is_empty() {
         return Err(invalid());
     }
-    chrono::TimeDelta::try_seconds(seconds)
-        .and_then(|delta| now.checked_sub_signed(delta))
-        .ok_or_else(invalid)
+    now.checked_sub(SignedDuration::from_secs(seconds)).map_err(|_| invalid())
 }
 
 // ---- levels ---------------------------------------------------------------

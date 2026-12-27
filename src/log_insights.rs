@@ -6,14 +6,14 @@ use serde_json::{Value, json};
 
 use crate::cli::KubectlOptions;
 use crate::config::Config;
-use crate::data::collector;
+use crate::data::collector::{self, MAX_LOG_TAIL, MIN_LOG_TAIL};
 use crate::data::workload_logs::{
     LogReport, LogTarget, PatternRequest, Workload, collect_patterns,
 };
 use crate::json_output::JsonOutput;
 
 const DEFAULT_TOP: usize = 20;
-const MCP_DEFAULT_TAIL: usize = 500;
+const MCP_DEFAULT_TAIL: u64 = 200;
 const MCP_MAX_TOP: usize = 50;
 const MCP_EXAMPLE_CHARS: usize = 200;
 
@@ -105,7 +105,7 @@ fn render(report: &LogReport) -> String {
         report.total_patterns
     );
     if let Some(since) = &report.new_since {
-        out += &format!("New since {} ({})\n", since.cutoff.to_rfc3339(), since.source);
+        out += &format!("New since {} ({})\n", since.cutoff, since.source);
     }
     for note in &report.notes {
         out += &format!("Note: {note}\n");
@@ -149,7 +149,7 @@ fn compact(report: &mut LogReport) {
 pub fn mcp_tool() -> Value {
     json!({
         "name": "log_patterns",
-        "description": "Summarize the logs of a pod or workload as patterns with counts, levels, examples and trace IDs, optionally marking patterns that are new since a time or the latest rollout. Much smaller than raw logs. Give pod_name or workload.",
+        "description": "Summarize the logs of a pod or workload (at most 256 KiB per pod) as patterns with counts, levels, examples and trace IDs, optionally marking patterns that are new since a time or the latest rollout. Much smaller than raw logs. Give pod_name or workload.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -157,7 +157,7 @@ pub fn mcp_tool() -> Value {
                 "workload": {"type": "string", "description": "deploy/<name>, sts/<name> or ds/<name>; reads up to 10 pods"},
                 "namespace": {"type": "string", "description": "Kubernetes namespace"},
                 "container": {"type": "string", "description": "Container name"},
-                "tail": {"type": "integer", "description": "Lines read per pod", "default": MCP_DEFAULT_TAIL, "minimum": 1, "maximum": 10000},
+                "tail": {"type": "integer", "description": "Lines read per pod", "default": MCP_DEFAULT_TAIL, "minimum": MIN_LOG_TAIL, "maximum": MAX_LOG_TAIL},
                 "new_since": {"type": "string", "description": "RFC3339 time or duration ago, e.g. 15m"},
                 "since_deploy": {"type": "boolean", "description": "Mark patterns new since the latest rollout", "default": false},
                 "top": {"type": "integer", "description": "Number of patterns", "default": DEFAULT_TOP, "minimum": 1, "maximum": MCP_MAX_TOP}
@@ -166,29 +166,62 @@ pub fn mcp_tool() -> Value {
     })
 }
 
+/// The same argument rules as `get_logs`: wrong types and out-of-range values
+/// are errors rather than silently replaced by defaults.
 fn mcp_request(config: &Config, arguments: &Value) -> Result<PatternRequest> {
-    let text = |key: &str| arguments.get(key).and_then(Value::as_str);
-    let number = |key: &str| arguments.get(key).and_then(Value::as_u64).map(|n| n as usize);
-    let target = match (text("pod_name"), text("workload")) {
-        (Some(pod), None) => LogTarget::Pod(pod.to_string()),
+    let text = |key: &str| {
+        arguments
+            .get(key)
+            .map(|v| v.as_str().ok_or_else(|| anyhow::anyhow!("{key} must be a string")))
+            .transpose()
+    };
+    let integer = |key: &str, default: u64, min: u64, max: u64| match arguments.get(key) {
+        None => Ok(default),
+        Some(value) => value
+            .as_u64()
+            .filter(|n| (min..=max).contains(n))
+            .ok_or_else(|| anyhow::anyhow!("{key} must be an integer from {min} to {max}")),
+    };
+
+    // Like the other tools, an explicit namespace is validated even when empty.
+    let namespace = match arguments.get("namespace") {
+        Some(value) => {
+            value.as_str().ok_or_else(|| anyhow::anyhow!("namespace must be a string"))?.to_string()
+        }
+        None => namespace_or_default(None, config),
+    };
+    collector::validate_namespace(&namespace)?;
+
+    let target = match (text("pod_name")?, text("workload")?) {
+        (Some(pod), None) => {
+            collector::validate_pod_name(pod)?;
+            LogTarget::Pod(pod.to_string())
+        }
         (None, Some(spec)) => {
             LogTarget::Workload(Workload::parse(spec).map_err(anyhow::Error::msg)?)
         }
         _ => anyhow::bail!("exactly one of pod_name and workload is required"),
     };
-    let new_since = text("new_since").map(str::to_string);
-    let since_deploy = arguments.get("since_deploy").and_then(Value::as_bool).unwrap_or(false);
+    let new_since = text("new_since")?.map(str::to_string);
+    let since_deploy = match arguments.get("since_deploy") {
+        None => false,
+        Some(value) => {
+            value.as_bool().ok_or_else(|| anyhow::anyhow!("since_deploy must be a boolean"))?
+        }
+    };
     if since_deploy && new_since.is_some() {
         anyhow::bail!("use either new_since or since_deploy");
     }
+    let tail = integer("tail", MCP_DEFAULT_TAIL, MIN_LOG_TAIL, MAX_LOG_TAIL)?;
+    let top = integer("top", DEFAULT_TOP as u64, 1, MCP_MAX_TOP as u64)?;
     Ok(PatternRequest {
         target,
-        namespace: namespace_or_default(text("namespace"), config),
-        container: text("container").map(str::to_string),
-        tail: number("tail").unwrap_or(MCP_DEFAULT_TAIL),
+        namespace,
+        container: text("container")?.map(str::to_string),
+        tail: tail as usize,
         new_since,
         since_deploy,
-        top: number("top").unwrap_or(DEFAULT_TOP).clamp(1, MCP_MAX_TOP),
+        top: top as usize,
     })
 }
 

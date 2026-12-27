@@ -3,12 +3,15 @@
 //! common `.status.conditions` / Argo `.status.health` conventions. Only
 //! failing objects are reported.
 
+use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::data::collector::list_items;
 use crate::data::models::{
     HealthStatus, IncidentSeverity, ResourceProblem, WorkloadKind, WorkloadSummary,
 };
+
+use super::timestamp::parse_rfc3339;
 
 /// A namespace still terminating after this long is stuck, not just slow.
 const STUCK_TERMINATING_SECS: i64 = 10 * 60;
@@ -45,7 +48,7 @@ pub async fn run_cluster_checks() -> Vec<ResourceProblem> {
         list(&["get", "namespaces", "-o", "json"]),
     );
 
-    let now = chrono::Utc::now();
+    let now = Timestamp::now();
     let mut problems = Vec::new();
     // Cluster-scoped reads are often forbidden to namespace-scoped users;
     // these checks are a bonus, so a failure just skips them.
@@ -73,7 +76,7 @@ pub async fn run_custom_resource_checks(
     }))
     .await;
 
-    let now = chrono::Utc::now();
+    let now = Timestamp::now();
     let mut results = CheckResults::default();
     for (resource, result) in custom {
         match result {
@@ -124,10 +127,10 @@ fn check_persistent_volume(item: &Value) -> Option<ResourceProblem> {
     ))
 }
 
-fn check_namespace(item: &Value, now: chrono::DateTime<chrono::Utc>) -> Option<ResourceProblem> {
+fn check_namespace(item: &Value, now: Timestamp) -> Option<ResourceProblem> {
     let deleted_at = item.pointer("/metadata/deletionTimestamp").and_then(Value::as_str)?;
-    let deleted_at = chrono::DateTime::parse_from_rfc3339(deleted_at).ok()?;
-    if now.signed_duration_since(deleted_at).num_seconds() < STUCK_TERMINATING_SECS {
+    let deleted_at = parse_rfc3339(deleted_at)?;
+    if now.duration_since(deleted_at).as_secs() < STUCK_TERMINATING_SECS {
         return None;
     }
     // The namespace controller explains what blocks deletion in conditions
@@ -151,11 +154,7 @@ fn check_namespace(item: &Value, now: chrono::DateTime<chrono::Utc>) -> Option<R
     ))
 }
 
-fn check_custom_resource(
-    item: &Value,
-    resource: &str,
-    now: chrono::DateTime<chrono::Utc>,
-) -> Option<ResourceProblem> {
+fn check_custom_resource(item: &Value, resource: &str, now: Timestamp) -> Option<ResourceProblem> {
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or(resource).to_string();
 
     for (condition_type, suffix) in READINESS_CONDITIONS {
@@ -226,12 +225,12 @@ fn find_condition<'a>(item: &'a Value, condition_type: &str) -> Option<&'a Value
 
 /// Whether the condition's `lastTransitionTime` is under `secs` old. A
 /// missing or unparsable time counts as old, so the check still applies.
-fn changed_within(condition: &Value, now: chrono::DateTime<chrono::Utc>, secs: i64) -> bool {
+fn changed_within(condition: &Value, now: Timestamp, secs: i64) -> bool {
     condition
         .get("lastTransitionTime")
         .and_then(Value::as_str)
-        .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
-        .is_some_and(|time| now.signed_duration_since(time).num_seconds() < secs)
+        .and_then(parse_rfc3339)
+        .is_some_and(|time| now.duration_since(time).as_secs() < secs)
 }
 
 fn condition_status(condition: &Value) -> Option<&str> {
@@ -283,7 +282,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn now() -> chrono::DateTime<chrono::Utc> {
+    fn now() -> Timestamp {
         "2026-09-26T12:00:00Z".parse().unwrap()
     }
 

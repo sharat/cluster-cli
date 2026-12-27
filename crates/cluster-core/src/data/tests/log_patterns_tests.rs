@@ -1,5 +1,4 @@
 use super::*;
-use chrono::TimeZone;
 
 fn mine(lines: &[&str]) -> Vec<LogPattern> {
     let mut miner = Miner::new();
@@ -170,7 +169,7 @@ fn new_patterns_need_a_baseline_and_rank_errors_first() {
         for line in lines {
             miner.add(Some("p"), line);
         }
-        let cutoff = Utc.with_ymd_and_hms(2026, 1, 1, 11, 0, 0).unwrap();
+        let cutoff = parse_rfc3339("2026-01-01T11:00:00Z").unwrap();
         miner.finish(Some(cutoff), None)
     };
 
@@ -188,8 +187,8 @@ fn new_patterns_need_a_baseline_and_rank_errors_first() {
         ]
     );
     let old = &mined.patterns[1];
-    assert_eq!(old.first_seen.unwrap().to_rfc3339(), "2026-01-01T10:00:03+00:00");
-    assert_eq!(old.last_seen.unwrap().to_rfc3339(), "2026-01-01T12:00:02+00:00");
+    assert_eq!(old.first_seen.unwrap().to_string(), "2026-01-01T10:00:03Z");
+    assert_eq!(old.last_seen.unwrap().to_string(), "2026-01-01T12:00:02Z");
 
     // Without any line before the cutoff nothing can be called new.
     let mined = mine_since(&lines[4..]);
@@ -199,11 +198,11 @@ fn new_patterns_need_a_baseline_and_rank_errors_first() {
 
 #[test]
 fn cutoffs_parse_as_rfc3339_or_duration() {
-    let now = Utc.with_ymd_and_hms(2026, 1, 2, 12, 0, 0).unwrap();
-    let at = |v: &str| parse_since(v, now).map(|t| t.to_rfc3339());
-    assert_eq!(at("15m").unwrap(), "2026-01-02T11:45:00+00:00");
-    assert_eq!(at("1d1h30m5s").unwrap(), "2026-01-01T10:29:55+00:00");
-    assert_eq!(at("2026-01-01T01:00:00+01:00").unwrap(), "2026-01-01T00:00:00+00:00");
+    let now = parse_rfc3339("2026-01-02T12:00:00Z").unwrap();
+    let at = |v: &str| parse_since(v, now).map(|t| t.to_string());
+    assert_eq!(at("15m").unwrap(), "2026-01-02T11:45:00Z");
+    assert_eq!(at("1d1h30m5s").unwrap(), "2026-01-01T10:29:55Z");
+    assert_eq!(at("2026-01-01T01:00:00+01:00").unwrap(), "2026-01-01T00:00:00Z");
     for bad in ["", "15", "m", "3w", "1h30", "yesterday", "99999999999999999d"] {
         assert!(at(bad).is_err(), "{bad}");
     }
