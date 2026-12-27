@@ -78,7 +78,7 @@ async fn run_updater_flags(cli: &Cli) -> Result<()> {
         match up.check_update().await? {
             Some(release) => {
                 println!("Updating {VERSION} → {}", release.tag_name);
-                up.upgrade().await?;
+                up.upgrade(&release.tag_name).await?;
             }
             None => println!("cluster-cli {VERSION} is already up to date — nothing to do."),
         }
