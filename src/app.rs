@@ -740,7 +740,7 @@ fn pod_history_key(pod: &PodInfo) -> String {
 }
 
 fn parse_timestamp(value: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(value).ok().map(|timestamp| timestamp.timestamp())
+    crate::data::timestamp::parse_rfc3339(value).map(crate::data::timestamp::unix_seconds)
 }
 
 fn readiness_rank(pod: &PodInfo) -> u8 {
