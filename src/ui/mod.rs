@@ -80,13 +80,10 @@ mod tests {
         app.no_color = true;
         let buffer = frame(&mut app);
         assert!(buffer.content.iter().all(|c| c.fg == Color::Reset && c.bg == Color::Reset));
-        assert_eq!(
-            buffer,
-            frame(&mut {
-                let mut plain = app_with_theme("terminal");
-                plain.no_color = true;
-                plain
-            })
-        );
+        let mut plain = app_with_theme("terminal");
+        plain.no_color = true;
+        // Styles only: the header clock can tick between the two frames.
+        let styles = |b: &Buffer| b.content.iter().map(|c| c.style()).collect::<Vec<_>>();
+        assert_eq!(styles(&buffer), styles(&frame(&mut plain)));
     }
 }
