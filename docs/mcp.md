@@ -4,7 +4,7 @@ Connect cluster-cli to AI agents (Claude Desktop, Cursor, VS Code) using the Mod
 
 ## Overview
 
-cluster-cli includes a built-in MCP server that exposes read-only Kubernetes cluster operations as tools for AI agents. This enables natural language queries about your cluster health, incidents, pods, nodes, and logs.
+cluster-cli includes a built-in MCP server that exposes read-only Kubernetes cluster operations as tools for AI agents. This enables natural language queries about your cluster health, incidents, pods, nodes, logs, and rollouts.
 
 **Protocol**: [Model Context Protocol](https://modelcontextprotocol.io) 2024-11-05  
 **Transport**: stdio (standard input/output)  
@@ -338,6 +338,42 @@ Names and limits are those of `get_logs`: each pod's log output is limited to 25
 - "What errors is the api deployment logging?"
 - "Did any new error patterns appear since the last deploy of checkout?"
 
+### verify_rollout
+
+Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy. It applies the same rules as [`cluster verify`](headless.md#cluster-verify) and returns the same JSON.
+
+**Parameters**:
+- `kind` (string, **required**): `deployment`, `statefulset` or `daemonset`
+- `name` (string, **required**): Workload name
+- `namespace` (string, optional): Kubernetes namespace (defaults to the configured namespace, then the context's, then "default")
+- `context` (string, optional): kubectl context
+- `timeout_seconds` (integer, optional): how long the rollout may take (default 60, **capped at 120**)
+- `settle_seconds` (integer, optional): how long to watch the new pods afterwards (default 15, **capped at 30**)
+- `fail_on` (string, optional): `critical` (default) or `warning`
+
+The call blocks while it polls, for at most 150 seconds plus the time of a last kubectl request, and the server answers one message at a time. A `timeout` verdict means "still progressing": call the tool again. Use the CLI for longer waits. kubectl errors, including a missing workload, are returned as JSON-RPC errors.
+
+**Returns** (abbreviated):
+```json
+{
+  "version": "1.0.0",
+  "data": {
+    "workload": "deployment/api",
+    "namespace": "production",
+    "verdict": "healthy",
+    "exit_code": 0,
+    "summary": "Rolled out and stayed healthy for 15s",
+    "revision": { "from": 6, "to": 7 },
+    "findings": [],
+    "new_warning_events": []
+  }
+}
+```
+
+**Example prompts**:
+- "Did the api deployment roll out cleanly?"
+- "Verify the statefulset db in production"
+
 ## Cursor Configuration
 
 Add to `.cursor/mcp.json` in your workspace, or `~/.cursor/mcp.json` for all workspaces:
@@ -499,7 +535,7 @@ The MCP server:
 
 ### RBAC Requirements
 
-The MCP tools read nodes, pods, pod logs, events, and metrics. The role below also covers the TUI, which additionally reads namespaces and workloads:
+The MCP tools read nodes, pods, pod logs, events, and metrics; `verify_rollout` also reads deployments, statefulsets, daemonsets, replicasets, and controllerrevisions. The role below also covers the TUI, which additionally reads namespaces and workloads:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -514,7 +550,7 @@ rules:
     resources: ["pods/log"]
     verbs: ["get"]
   - apiGroups: ["apps"]
-    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets", "controllerrevisions"]
     verbs: ["get", "list"]
   - apiGroups: ["batch"]
     resources: ["jobs", "cronjobs"]
@@ -613,6 +649,12 @@ For multi-cluster setups, give each server entry its own `KUBECONFIG` (see Multi
 
 **AI uses**: `list_nodes` with `verbose=true` → Checks conditions, pressure
 
+### After a Deploy
+
+**Prompt**: "I just deployed the api service, is it healthy?"
+
+**AI uses**: `verify_rollout` → verdict, failing pods, likely causes and next commands
+
 ## API Reference
 
 Full JSON-RPC 2.0 protocol. See [MCP Specification](https://modelcontextprotocol.io) for details.
@@ -663,6 +705,8 @@ Full JSON-RPC 2.0 protocol. See [MCP Specification](https://modelcontextprotocol
   }
 }
 ```
+
+Messages without an `id` are notifications (such as `notifications/initialized`) and get no response. `ping` returns an empty result, and an unknown method returns error `-32601`.
 
 ## Next Steps
 

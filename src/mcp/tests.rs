@@ -128,3 +128,64 @@ fn outbound_limit_counts_json_escaping_and_writes_only_an_error_frame() {
     assert_eq!(error["error"]["message"], response_size_error());
     assert!(error.get("result").is_none());
 }
+
+#[test]
+fn verify_rollout_durations_are_bounded() {
+    let options = verify_arguments(&json!({
+        "kind": "deployment", "name": "api",
+        "timeout_seconds": 3600, "settle_seconds": 600
+    }))
+    .unwrap();
+    assert_eq!((options.timeout.as_secs(), options.settle.as_secs()), (120, 30));
+
+    let options = verify_arguments(&json!({"kind": "sts", "name": "db"})).unwrap();
+    assert_eq!((options.timeout.as_secs(), options.settle.as_secs()), (60, 15));
+    assert_eq!(options.fail_on, FailOn::Critical);
+}
+
+#[test]
+fn verify_rollout_rejects_bad_arguments() {
+    for arguments in [
+        json!({"name": "api"}),
+        json!({"kind": "pod", "name": "api"}),
+        json!({"kind": "deployment", "name": "--all"}),
+        json!({"kind": "deployment", "name": "api", "fail_on": "never"}),
+    ] {
+        assert!(verify_arguments(&arguments).is_err(), "{arguments}");
+    }
+}
+
+/// Feed `messages` to the server loop and collect what it writes back.
+async fn exchange(messages: &[&str]) -> Vec<Value> {
+    let input = messages.join("\n");
+    let mut output = Vec::new();
+    let server = ClusterMcpServer::new(Config::default());
+    serve(&server, input.as_bytes(), &mut output).await.unwrap();
+    let output = String::from_utf8(output).unwrap();
+    output.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+}
+
+#[tokio::test]
+async fn notifications_get_no_response() {
+    let responses = exchange(&[
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/unknown"}"#,
+        r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#,
+    ])
+    .await;
+    assert_eq!(responses, [json!({"jsonrpc": "2.0", "id": 7, "result": {}})]);
+}
+
+#[tokio::test]
+async fn unknown_methods_are_method_not_found() {
+    let responses = exchange(&[
+        r#"{"jsonrpc":"2.0","id":"a","method":"resources/list"}"#,
+        r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#,
+    ])
+    .await;
+    assert_eq!(responses[0]["error"]["code"], -32601);
+    assert_eq!(responses[0]["id"], "a");
+    assert!(responses[0].get("result").is_none());
+    assert_eq!(responses[1], json!({"jsonrpc": "2.0", "id": null, "result": {}}));
+}

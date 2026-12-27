@@ -72,6 +72,7 @@ fn create_test_pod(
 
 fn create_test_event(reason: &str, event_type: EventType, count: u32) -> ClusterEvent {
     ClusterEvent {
+        namespace: "default".to_string(),
         kind: "Pod".to_string(),
         name: "test-pod".to_string(),
         reason: reason.to_string(),

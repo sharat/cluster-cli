@@ -270,11 +270,14 @@
             border: 1px solid var(--line); border-radius: 8px;
             font: 500 0.8125rem var(--mono); color: var(--accent); background: var(--surface-2);
         }
-        .badge {
-            position: absolute; top: 1.4rem; right: 1.4rem;
-            font: 500 0.6875rem var(--mono); text-transform: uppercase; letter-spacing: 0.1em;
-            color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0.1rem 0.55rem;
+        /* Marks features that are not in a release yet: always text, never color alone */
+        .soon {
+            display: inline-block; vertical-align: middle; white-space: nowrap;
+            font: 500 0.6875rem/1.6 var(--mono); letter-spacing: 0.04em;
+            color: var(--accent); border: 1px dashed var(--accent); border-radius: 999px; padding: 0 0.55rem;
         }
+        .feature-card > .soon { position: absolute; top: 1.4rem; right: 1.4rem; }
+        .on-code .soon { color: var(--code-warn); border-color: var(--code-warn); }
         .swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin-top: 1rem; }
         .swatches li {
             display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.2rem 0.65rem 0.2rem 0.35rem;
@@ -289,7 +292,8 @@
         /* Terminal */
         .terminal-container { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; margin-top: 1.5rem; overflow: hidden; }
         .terminal-header { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--code-line); }
-        .terminal-header span { font: 500 0.75rem var(--mono); color: var(--code-muted); margin-right: auto; }
+        .terminal-header { flex-wrap: wrap; }
+        .terminal-header > span:first-child { font: 500 0.75rem var(--mono); color: var(--code-muted); margin-right: auto; }
         .terminal { padding: 1.1rem 1.25rem; min-height: 13rem; font: 400 0.8125rem/1.75 var(--mono); color: var(--code-text); white-space: pre-wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
         .t-prompt { color: var(--code-accent); }
         .t-ok { color: var(--code-ok); } .t-warn { color: var(--code-warn); } .t-dim { color: var(--code-muted); }
@@ -415,7 +419,7 @@
             <div class="reveal">
                 <p class="eyebrow">Features</p>
                 <h2 id="features-h">What it watches</h2>
-                <p class="lede">From a one-screen dashboard to a rollout gate in CI, all over read-only <code>kubectl</code>.</p>
+                <p class="lede">From a one-screen dashboard to a rollout gate in CI (coming in v0.5), all over read-only <code>kubectl</code>.</p>
             </div>
             <div class="features-grid">
                 <article class="feature-card reveal">
@@ -426,7 +430,7 @@
                 <article class="feature-card reveal">
                     <span class="glyph" aria-hidden="true">!!</span>
                     <h3>Incident Queue</h3>
-                    <p>Ranked warning and failure signals from nodes, pods, events, and cluster-wide checks. Press <kbd>Enter</kbd> to drill down.</p>
+                    <p>Ranked warning and failure signals from nodes, pods, and events. Press <kbd>Enter</kbd> to drill down. Cluster-wide checks arrive in v0.5.</p>
                 </article>
                 <article class="feature-card reveal">
                     <span class="glyph" aria-hidden="true">%</span>
@@ -475,13 +479,13 @@
                 </article>
                 <article class="feature-card reveal">
                     <span class="glyph" aria-hidden="true">&#10003;</span>
-                    <span class="badge">new</span>
+                    <span class="soon">Coming in v0.5</span>
                     <h3>Deploy Verification</h3>
                     <p><code>cluster verify &lt;kind&gt;/&lt;name&gt;</code> checks a rollout and exits with a code your pipeline can gate on.</p>
                 </article>
                 <article class="feature-card wide reveal">
                     <span class="glyph" aria-hidden="true">&#9680;</span>
-                    <span class="badge">new</span>
+                    <span class="soon">Coming in v0.5</span>
                     <h3>Themes</h3>
                     <p>Built-in dark and light themes, automatic dark/light selection, a live-preview picker, and Ghostty and iTerm2 color scheme import.</p>
                     <ul class="swatches" aria-label="Built-in color themes">
@@ -507,14 +511,16 @@
                 <p class="eyebrow">Demo</p>
                 <h2 id="demo-heading">In action</h2>
             </div>
-            <p class="sr-only">Example commands: cluster opens the dashboard, showing health 85 (B), 3 nodes, 42 pods and 2 incidents. cluster status --json prints health as JSON with score 85 and grade B. cluster verify deploy/api checks a rollout and ends with the verdict healthy, exit code 0.</p>
+            <p class="sr-only">Example commands: cluster opens the dashboard, showing health 85 (B), 3 nodes, 42 pods and 2 incidents. cluster status --json prints health as JSON with score 85 and grade B. cluster verify deploy/api, coming in v0.5, checks a rollout and ends with the verdict healthy, exit code 0.</p>
             <div class="terminal-container on-code reveal">
                 <div class="terminal-header">
                     <span aria-hidden="true">~/deploy</span>
+                    <span class="soon">verify: coming in v0.5</span>
                     <button class="copy-button" id="terminal-pause" type="button" aria-pressed="false">Pause animation</button>
                 </div>
                 <!-- TODO(sync): replace the illustrative `cluster verify` output with real output from the merged feat/deploy-verify -->
                 <div class="terminal" id="terminal-output" aria-hidden="true"><span class="t-prompt">$ </span>cluster verify deploy/api
+<span class="t-warn"># coming in v0.5</span>
 <span class="t-ok">&#10003; healthy</span>  deploy/api</div>
             </div>
         </section>
@@ -524,7 +530,6 @@
                 <p class="eyebrow">Install</p>
                 <h2 id="install-h">Installation</h2>
             </div>
-            <!-- TODO(sync): check install and upgrade channels (curl, Homebrew, Cargo) against the merged fix/upgrade-channels docs -->
             <div class="cols">
                 <div class="reveal">
                     <h3 class="sub">Quick install</h3>
@@ -532,7 +537,7 @@
                 <button class="copy-button" type="button" aria-label="Copy quick install command">Copy</button>
                 <pre tabindex="0" role="group" aria-label="quick install command">curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh | bash</pre>
             </div>
-                    <p>Installs the latest release to <code>~/.local/bin</code>. Upgrade later with <code>cluster --upgrade</code>, or check first with <code>cluster --check-update</code>.</p>
+                    <p>Installs the latest release to <code>~/.local/bin</code>. Upgrade later with <code>cluster --upgrade</code>, which follows the channel you installed with (curl, Homebrew, or Cargo), or check first with <code>cluster --check-update</code>.</p>
                 </div>
                 <div class="reveal">
                     <h3 class="sub">Build from source</h3>
@@ -542,7 +547,7 @@
 cd cluster-cli
 cargo build --release</pre>
             </div>
-                    <p>Requires Rust 1.85+ and <code>kubectl</code> configured with cluster access.</p>
+                    <p>Building needs Rust 1.88 or newer. Running needs <code>kubectl</code> configured with cluster access. To install with Cargo instead: <code>cargo install --git https://github.com/sharat/cluster-cli --locked cluster-cli</code>.</p>
                 </div>
             </div>
             <p>See the <a href="https://github.com/sharat/cluster-cli/blob/main/docs/installation.md">full installation guide</a> for all platforms and methods.</p>
@@ -572,7 +577,7 @@ cargo build --release</pre>
                 <div class="keybinding"><dt><kbd>T</kbd></dt><dd>Timeline filtered to incident</dd></div>
                 <div class="keybinding"><dt><kbd>?</kbd></dt><dd>Help for every key and marker</dd></div>
                 <!-- TODO(sync): confirm the theme picker key against the merged src/events/handler.rs -->
-                <div class="keybinding"><dt><kbd>C</kbd></dt><dd>Pick a color theme with live preview</dd></div>
+                <div class="keybinding"><dt><kbd>C</kbd></dt><dd>Pick a color theme with live preview <span class="soon">Coming in v0.5</span></dd></div>
                 <div class="keybinding"><dt><kbd>u</kbd></dt><dd>Open right-sizing view</dd></div>
                 <div class="keybinding"><dt><kbd>w</kbd></dt><dd>Toggle workload popup</dd></div>
                 <div class="keybinding"><dt><kbd>n</kbd></dt><dd>Open namespace selector</dd></div>
@@ -672,8 +677,8 @@ fi</pre>
         <section id="cicd" aria-labelledby="cicd-h">
             <div class="reveal">
                 <p class="eyebrow">CI/CD</p>
-                <h2 id="cicd-h">Gate deploys on real health</h2>
-                <p class="lede">Run <code>cluster verify</code> after you apply a rollout, and fail the job when the workload doesn't come up healthy.</p>
+                <h2 id="cicd-h">Gate deploys on real health <span class="soon">Coming in v0.5</span></h2>
+                <p class="lede">Run <code>cluster verify</code> after you apply a rollout, and fail the job when the workload doesn't come up healthy. <code>cluster verify</code> is not in a release yet, so the steps below fail until v0.5.0 is out.</p>
             </div>
             <div class="cols">
                 <div class="reveal">
@@ -777,9 +782,10 @@ fi</pre>
                 <li><strong>list_pods</strong>Pod status, resource usage, readiness</li>
                 <li><strong>describe_pod</strong>Detailed pod information</li>
                 <li><strong>explain_pod</strong>Diagnosis findings with severity, likely cause, and next kubectl command</li>
-                <li><strong>get_logs</strong>Fetch up to 10,000 lines of pod logs (256 KiB max)</li>
+                <li><strong>get_logs</strong>Fetch pod logs, up to 10,000 lines (a 256 KiB output cap arrives in v0.5)</li>
                 <li><strong>list_nodes</strong>Node metrics and conditions</li>
                 <li><strong>list_contexts</strong>Available kubectl contexts</li>
+                <!-- TODO(sync): add the rollout verification tool once it is in src/mcp.rs and released -->
             </ul>
 
             <h3 class="sub">Example queries</h3>
@@ -897,7 +903,7 @@ fi</pre>
             { cmd: 'cluster', lines: [['# opens the dashboard', 't-dim'], ['Health 85 (B)   3 nodes   42 pods   2 incidents'], ['!! CrashLoopBackOff (1)', 't-warn']] },
             { cmd: 'cluster status --json', lines: [['{"version":"1.0.0","data":{"score":85,"grade":"B"}}']] },
             // TODO(sync): replace with real `cluster verify` output once feat/deploy-verify is merged
-            { cmd: 'cluster verify deploy/api', lines: [['rolling out deploy/api ...', 't-dim'], ['✓ healthy  deploy/api', 't-ok'], ['$ echo $?'], ['0']] }
+            { cmd: 'cluster verify deploy/api', lines: [['# coming in v0.5', 't-warn'], ['rolling out deploy/api ...', 't-dim'], ['✓ healthy  deploy/api', 't-ok'], ['$ echo $?'], ['0']] }
         ];
         var scene = 0, chars = 0, line = 0, held = false, timer = null, visible = !('IntersectionObserver' in window);
         var paused = reducedQuery.matches;
