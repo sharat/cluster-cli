@@ -489,7 +489,7 @@ Interactive list showing:
 
 ### Updating
 
-Use `cluster --check-update` to check the latest GitHub release, or `cluster --upgrade` to install it using the detected Homebrew, Cargo, or curl-based installation method. Curl-based upgrades fetch the installer from the currently running binary's immutable release tag and verify it against the copy bundled into that binary before execution.
+Use `cluster --check-update` to check the latest GitHub release, or `cluster --upgrade` to install it through the channel you installed with: Homebrew, Cargo (built from the GitHub release tag), or the curl installer built into the binary. A binary of unknown origin is left unchanged and you get download instructions. See [Upgrade Management](docs/configuration.md#upgrade-management).
 
 ## Architecture
 
