@@ -52,25 +52,25 @@ Update each affected file in `docs/`:
 Update `docs/index.html` using the structure from `landing-page-template.md`:
 
 **Requirements**:
-- Self-contained HTML (inline CSS and JS)
-- Fonts: Geist Sans (text) and Geist Mono (code) from Google Fonts
-- Gradient theme: deep indigo (`#3730a3`) to teal (`#0f766e`)
-- Dark mode: respect `prefers-color-scheme`
-- Reduced motion: respect `prefers-reduced-motion`
-- WCAG AA contrast requirements
-- Sections in order: Hero, Features, Terminal Demo, Install, Key Bindings, Headless, **MCP (last)**
-- Dynamic features: animated terminal mock, copy buttons, sticky nav, smooth scroll
-- Semantic HTML with ARIA labels
-- Responsive design (mobile-first)
-- Open Graph and Twitter meta tags
+- Self-contained HTML (inline CSS and vanilla JS, no frameworks or animation libraries)
+- Fonts: Geist and Geist Mono from Google Fonts
+- **Graphite design system**: cool neutral grays, one signal-teal accent, red/amber/green for status only. Edit the existing page; keep its tokens, components and scripts
+- Light and dark modes: follow `prefers-color-scheme`, with a light / dark / system toggle saved in `localStorage` (wrapped in `try`/`catch`) and applied before first paint
+- Motion: the hero spring simulation, spring hover/press, scroll reveal and terminal mock; all honor `prefers-reduced-motion` and can be paused
+- WCAG 2.2 AA in both modes: 4.5:1 for text, 3:1 for large text and UI components. Compute every token pair you change
+- Sections in order: Hero, Features, Terminal Demo, Install, Key Bindings, Headless, CI/CD, **MCP (last)**
+- Semantic HTML with landmarks, a skip link, visible focus rings and ARIA labels
+- Responsive from 320px with no horizontal page scroll
+- Open Graph and Twitter meta tags (`og:image` is `images/screenshot.png`)
 - Inline SVG favicon (Kubernetes helm `⎈`)
 - Canonical URL: `https://sharat.github.io/cluster-cli/`
-- Relative asset paths for GitHub Pages
+- Relative asset paths for GitHub Pages; links to docs pages point to `https://github.com/sharat/cluster-cli/blob/main/docs/<page>.md`
 
 **Sections to Update**:
 - Features grid: Reflect current feature set
 - Key bindings: Match `ui.md` exactly
 - Headless examples: Match `headless.md` commands
+- CI/CD section: `cluster verify` GitHub Actions example and exit codes, matching `src/cli.rs`
 - MCP section: Keep at the end, include all AI clients (Cursor, Claude Desktop, VS Code)
 
 ### 4. Verify Documentation Accuracy

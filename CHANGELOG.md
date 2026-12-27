@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `crd_checks` to flag custom resources (e.g. cert-manager Certificates, Flux Kustomizations, Argo CD Applications) whose Ready/Available/Healthy/Synced condition has been `False` for over 5 minutes or whose Argo health is Degraded/Missing
 
 ### Changed
+- Redesign the landing page in a graphite style with light, dark and system color modes, spring-based motion that respects reduced-motion settings, and CI/CD and theme coverage
 - Scale the health score to cluster size: penalties now depend on the share of pods and nodes affected, so large clusters are no longer stuck at F by a handful of failures
 - Stop counting completed Job/CronJob pods and evicted pods as unhealthy, in the score and in pod status
 - Split the kubectl collector, health scoring, incidents, config and fetcher into a shared `cluster-core` workspace crate; the TUI is unchanged
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh` refuses to overwrite a binary managed by Homebrew or Cargo
 - Show each workload collection warning once in the error banner instead of repeating the same line from the poll and the snapshot
 - Run `kubectl get --watch` through the shared kubectl setup so user kuberc preferences stay disabled and live streams count toward the process cap
+- Show a "metrics unavailable" warning in the TUI when `kubectl top` fails (e.g. no metrics-server) instead of silently showing empty usage
 
 ### Security
 - Update `rustls-webpki`, `webpki-root-certs` and `url` to fix RUSTSEC-2026-0382, RUSTSEC-2026-0383 and RUSTSEC-2026-0592
