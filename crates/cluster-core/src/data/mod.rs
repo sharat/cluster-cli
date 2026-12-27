@@ -11,6 +11,7 @@ pub mod store;
 pub mod timeline;
 pub mod timestamp;
 pub mod usage;
+pub mod verify;
 pub mod watch;
 
 #[cfg(test)]

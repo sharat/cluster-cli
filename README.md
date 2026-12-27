@@ -43,6 +43,7 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Namespace Management**: Interactive namespace selector with color-coded current namespace and pod totals
 - **Built-in Updates**: Check for and install new releases with `--check-update` and `--upgrade`
 - **Cluster Identification**: Connected cluster name highlighted in header
+- **Deploy Verification**: `cluster verify deploy/api` gates a CI/CD pipeline on a rollout being healthy
 - **Read-Only by Design**: Only read-only `kubectl` commands are allowed; the app does not persist local state
 - **Filtering**: Search pods by name and switch namespaces interactively
 - **Configurable**: Adjust refresh rates, namespaces, and node pool filters
@@ -184,6 +185,17 @@ cluster rightsizing --json
 cluster rightsizing --prometheus-url http://127.0.0.1:9090 --window 7d  # p95 from Prometheus
 ```
 
+### Deploy Verification (CI/CD gate)
+
+Run it right after `kubectl apply`, `helm upgrade` or an Argo sync. It waits for the rollout, watches the new pods, and reports the likely cause of any failure:
+
+```bash
+cluster verify deploy/api -n production --timeout 5m --settle 60s
+cluster verify sts/db --fail-on warning --json
+```
+
+Exit codes: `0` healthy, `1` failed or regressed, `2` timed out (or paused / not verifiable), `3` usage or kubectl error. See [Headless Mode](docs/headless.md#cluster-verify) for the health rules, JSON schema, and GitHub Actions, GitLab CI and Argo CD examples.
+
 All JSON responses include a `version` field with the schema version (`1.0.0`). The schema is documented in `src/json_output.rs`.
 
 ### MCP Server
@@ -205,6 +217,7 @@ The server exposes read-only tools over stdio:
 - **list_nodes** - Node metrics and conditions
 - **list_contexts** - Available kubectl contexts
 - **get_rightsizing** - Requests vs. usage per workload, with suggested requests
+- **verify_rollout** - Whether a rollout is healthy (waits at most 120s, then settles for at most 30s)
 
 #### Cursor Configuration
 

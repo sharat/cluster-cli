@@ -329,6 +329,8 @@ pub enum EventType {
 pub struct ClusterEvent {
     pub kind: String,
     pub name: String,
+    /// Namespace of the object the event is about; empty when unknown.
+    pub namespace: String,
     pub reason: String,
     pub message: String,
     pub event_type: EventType,

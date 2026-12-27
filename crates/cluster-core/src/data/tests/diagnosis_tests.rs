@@ -431,6 +431,7 @@ fn create_test_node(ready: bool) -> NodeMetric {
 
 fn pod_event(reason: &str, message: &str) -> ClusterEvent {
     ClusterEvent {
+        namespace: "default".to_string(),
         kind: "Pod".to_string(),
         name: "api-7d9f".to_string(),
         reason: reason.to_string(),

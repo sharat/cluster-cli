@@ -1,0 +1,42 @@
+# Target of the `cluster verify` assertions in the E2E workflow, which updates
+# it in place: first a healthy change, then a broken image tag.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: verify-demo
+  namespace: default
+  labels:
+    app: verify-demo
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: verify-demo
+  template:
+    metadata:
+      labels:
+        app: verify-demo
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+      - name: app
+        image: nginx:1.27-alpine
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 50m
+            memory: 64Mi
+        ports:
+        - containerPort: 80
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          periodSeconds: 2

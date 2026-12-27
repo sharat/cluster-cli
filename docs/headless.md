@@ -4,7 +4,7 @@ Use cluster-cli in scripts, CI/CD pipelines, and automation with stable JSON out
 
 ## Overview
 
-cluster-cli provides a headless JSON API for programmatic access to cluster health, incidents, pods, nodes, and logs. All data commands support `--json` for machine-readable output with versioned schemas.
+cluster-cli provides a headless JSON API for programmatic access to cluster health, incidents, pods, nodes, and logs, and [verifies rollouts](#cluster-verify). All data commands support `--json` for machine-readable output with versioned schemas.
 
 ## JSON Schema
 
@@ -376,6 +376,170 @@ cluster logs worker-0 -c log-shipper --tail 200
 2026-10-14T06:30:17.789Z Listening on port 8080
 ```
 
+### cluster verify
+
+Gate a pipeline on a rollout (needs a release newer than 0.4.0). Run it right after `kubectl apply`, `helm upgrade` or an Argo sync: it waits for the workload to roll out, watches the new pods, and answers with its exit code.
+
+```bash
+cluster verify <KIND/NAME> [-n <NAMESPACE>] [--context <CONTEXT>] [--timeout 5m] [--settle 60s] [--fail-on critical|warning] [--json]
+```
+
+`verify` is read-only: it polls with `kubectl get` every 3 seconds and never runs `rollout`, `wait`, `describe` or a mutating command.
+
+| Argument / flag | Default | Description |
+|------|---------|-------------|
+| `<KIND/NAME>` | required | `deploy` or `deployment`, `sts` or `statefulset`, `ds` or `daemonset`, then the name, e.g. `deploy/api` |
+| `-n`, `--namespace` | see below | Namespace of the workload |
+| `--context` | current | kubectl context |
+| `--timeout` | `5m` | How long the rollout may take to complete (`90s`, `5m`, `1h30m`, or seconds; at most `24h`) |
+| `--settle` | `60s` | How long to watch the new pods after completion. It runs after `--timeout`, so a run can last up to the sum of both |
+| `--fail-on` | `critical` | Least severe finding that fails the run: `critical` or `warning` |
+| `--json` | off | Print the result as JSON |
+
+The namespace comes from `-n`, then the config file `namespace`, then the kubectl context's namespace (where `kubectl apply` puts objects), then `default`.
+
+Progress goes to stderr, one line per poll (rewritten in place on a terminal), and the verdict to stdout.
+
+#### Exit codes
+
+| Code | Verdict | Meaning |
+|------|---------|---------|
+| `0` | `healthy` | Rolled out and stayed healthy for the settle window |
+| `1` | `failed` | The rollout failed or regressed |
+| `2` | `timeout` | Still progressing when `--timeout` passed, paused, or not verifiable automatically |
+| `3` | none | Usage error, kubectl error (including a missing workload or missing RBAC permission), or invalid configuration. Nothing is printed to stdout |
+
+#### What "healthy" means
+
+**1. The rollout completes.** Nothing is judged until the controller has observed the latest spec (`status.observedGeneration >= metadata.generation`).
+
+| Kind | Complete when | Reported without waiting |
+|------|---------------|--------------------------|
+| Deployment | updated and available replicas equal the desired count, and no pod of an old ReplicaSet remains (terminating pods count) | `ProgressDeadlineExceeded` (exit 1); paused (exit 2) |
+| StatefulSet | `updateRevision` equals `currentRevision` and ready replicas equal the desired count | a `partition` or `OnDelete` strategy that leaves pods on the old revision (exit 2) |
+| DaemonSet | updated and available nodes equal the desired count | `OnDelete` with pods on the old revision (exit 2) |
+
+**2. The new pods stay healthy.** Only pods of the new revision are checked, so broken pods being replaced don't fail the run. These fail it at once (exit 1), during the rollout or the settle window: `CrashLoopBackOff`, `OOMKilled`, `ImagePullBackOff`, `ErrImagePull`, `InvalidImageName` and `CreateContainerConfigError`. In the settle window, a rise in a new pod's restart count (native sidecars included) also fails at once, and a pod that is not ready when the window ends fails the run. A spec change, including a scale, restarts the window.
+
+**3. No regression against the starting state.** The first poll records restart counts and Warning events. Warning events about the new pods, the new ReplicaSet or the workload that appear or recur afterwards are reported and rated as in the incident queue:
+
+- **critical**: crash loop back-off, image pull failures, OOM kills, node not ready, unreachable admission webhook. These fail the run by default, even if the pod recovered.
+- **warning**: `FailedScheduling`, `FailedMount`, `FailedAttachVolume`, `Unhealthy` (failed probes), `Evicted`. These fail only with `--fail-on warning`, as do restarts that happened while the rollout was still in progress. Readiness probes often fail while a healthy pod starts, so `warning` is strict.
+- Other reasons are listed in `new_warning_events` and never fail the run.
+
+#### JSON output
+
+```bash
+cluster verify deploy/api -n production --json
+```
+
+```json
+{
+  "version": "1.0.0",
+  "data": {
+    "workload": "deployment/api",
+    "namespace": "production",
+    "verdict": "failed",
+    "exit_code": 1,
+    "summary": "New pods are failing: CrashLoopBackOff",
+    "revision": { "from": 6, "to": 7 },
+    "images": { "from": ["api:1.4.0"], "to": ["api:1.5.0"] },
+    "replicas": { "desired": 3, "updated": 1, "ready": 3, "available": 3 },
+    "duration_secs": 7,
+    "findings": [
+      {
+        "severity": "critical",
+        "pod": "api-64b44569-hc9z9",
+        "container": "app",
+        "reason": "CrashLoopBackOff",
+        "cause": "The application exited with an error (exit 1); check its logs",
+        "next_command": "kubectl logs api-64b44569-hc9z9 -n production --previous"
+      }
+    ],
+    "new_warning_events": []
+  }
+}
+```
+
+- `verdict` is `healthy`, `failed` or `timeout`; `summary` says why in one sentence.
+- `revision` holds the previous and the verified revision numbers (`null` when there is none). `images` lists their app containers and native sidecars.
+- `findings[].severity` is `critical`, `warning` or `elevated`; `pod` and `container` are omitted when a finding is about the workload itself. `next_command` is read-only and carries `--context` when you passed one.
+- `new_warning_events[]` entries have `severity`, `kind`, `name`, `reason`, `message`, `count` and `timestamp`.
+
+#### Permissions
+
+`get` (and `list`) on the workload, `pods`, `events`, and `replicasets` (Deployments) or `controllerrevisions` (StatefulSets and DaemonSets), all in one namespace.
+
+#### GitHub Actions
+
+```yaml
+- name: Deploy
+  run: helm upgrade --install api ./chart -n production
+
+- name: Verify the rollout
+  run: cluster verify deploy/api -n production --timeout 5m --settle 60s
+```
+
+Install `cluster` earlier in the job as shown under [CI/CD Integration](#cicd-integration). The step fails on any non-zero exit code.
+
+#### GitLab CI
+
+The Linux release binary needs a recent glibc, so use an `ubuntu:24.04` image. `KUBECONFIG` is expected to come from a CI/CD variable of type "File".
+
+```yaml
+deploy:
+  image: ubuntu:24.04
+  before_script:
+    - apt-get update && apt-get install -y curl ca-certificates
+    - curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+    - chmod +x /usr/local/bin/kubectl
+    - curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh | bash
+    - export PATH="$HOME/.local/bin:$PATH"
+  script:
+    - kubectl apply -n production -f k8s/
+    - cluster verify deploy/api -n production --json | tee verify.json
+  artifacts:
+    when: always
+    paths:
+      - verify.json
+```
+
+GitLab runs scripts with `pipefail`, so the job still fails when `verify` does.
+
+#### Argo CD PostSync hook
+
+The Job fails the sync when the rollout is unhealthy. In a pod, kubectl uses the service account, so pass `-n` explicitly and grant it the permissions above.
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-api
+  namespace: production
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: cluster-cli-verify
+      restartPolicy: Never
+      containers:
+        - name: verify
+          image: ubuntu:24.04
+          command: ["bash", "-ec"]
+          args:
+            - |
+              apt-get update && apt-get install -y curl ca-certificates
+              curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+              chmod +x /usr/local/bin/kubectl
+              curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh | bash
+              "$HOME/.local/bin/cluster" verify deploy/api -n production
+```
+
+For regular use, bake `kubectl` and `cluster` into your own image instead of downloading them on every sync.
+
 ### cluster rightsizing
 
 Compare each workload's CPU and memory requests with its usage and suggest requests.
@@ -449,9 +613,9 @@ cluster status --json -n production
 cluster pods --json --context dev-cluster -n development
 ```
 
-The namespace comes from `-n`/`--namespace`, then the config file `namespace`, then `"default"`. Unlike the TUI, headless commands do not read the namespace from the kubectl context.
+The namespace comes from `-n`/`--namespace`, then the config file `namespace`, then `"default"`. Unlike the TUI, these commands do not read the namespace from the kubectl context ([`cluster verify`](#cluster-verify) does).
 
-**Note**: `--context` is passed to kubectl only by `cluster logs` and `cluster rightsizing`. `status`, `incidents`, `pods`, and `nodes` accept it but always use the current kubectl context. Set your kubectl context before running them:
+**Note**: `--context` is passed to kubectl by `cluster logs`, `cluster rightsizing`, and `cluster verify`. `status`, `incidents`, `pods`, and `nodes` accept it but always use the current kubectl context. Set your kubectl context before running them:
 
 ```bash
 kubectl config use-context <context-name>
@@ -601,7 +765,7 @@ kubectl runs with `KUBECTL_KUBERC=false`, so kuberc defaults cannot change the o
 
 ## Error Handling
 
-Headless commands return:
+`cluster verify` has [its own exit codes](#exit-codes). The other headless commands return:
 - **Exit code 0**: Success
 - **Exit code 1**: Error (parse failures, kubectl errors, timeouts)
 
