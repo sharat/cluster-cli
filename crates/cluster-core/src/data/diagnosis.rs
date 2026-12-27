@@ -5,8 +5,8 @@
 //! data already in the snapshot; no extra kubectl calls are made.
 
 use crate::data::models::{
-    ClusterEvent, ClusterSnapshot, ConditionStatus, ContainerInfo, IncidentSeverity, PodInfo,
-    RESOURCE_PRESSURE_PCT,
+    ClusterEvent, ClusterSnapshot, ConditionStatus, ContainerInfo, IncidentSeverity, NodeMetric,
+    PodInfo, RESOURCE_PRESSURE_PCT,
 };
 
 /// One problem found on a pod, with the most likely cause and a read-only
@@ -22,8 +22,18 @@ pub struct PodFinding {
 /// Diagnose a pod against the snapshot it came from. Returns findings ordered
 /// most severe first; an empty list means no problems were detected.
 pub fn diagnose_pod(pod: &PodInfo, snapshot: &ClusterSnapshot) -> Vec<PodFinding> {
+    diagnose_pod_from(pod, &snapshot.events, &snapshot.nodes)
+}
+
+/// [`diagnose_pod`] for callers that collected only events and nodes (pass no
+/// nodes to skip node conditions).
+pub fn diagnose_pod_from(
+    pod: &PodInfo,
+    all_events: &[ClusterEvent],
+    nodes: &[NodeMetric],
+) -> Vec<PodFinding> {
     let events: Vec<&ClusterEvent> =
-        snapshot.events.iter().filter(|e| e.kind == "Pod" && e.name == pod.name).collect();
+        all_events.iter().filter(|e| e.kind == "Pod" && e.name == pod.name).collect();
     let mut findings = Vec::new();
 
     let all_containers = pod
@@ -40,7 +50,7 @@ pub fn diagnose_pod(pod: &PodInfo, snapshot: &ClusterSnapshot) -> Vec<PodFinding
 
     findings.extend(diagnose_phase(pod, &events));
     findings.extend(diagnose_probes(pod, &events));
-    findings.extend(diagnose_node(pod, snapshot));
+    findings.extend(diagnose_node(pod, nodes));
     findings.extend(diagnose_resources(pod));
 
     if findings.is_empty() && pod.phase == "Running" && !pod.is_ready {
@@ -292,9 +302,9 @@ fn diagnose_probes(pod: &PodInfo, events: &[&ClusterEvent]) -> Vec<PodFinding> {
     findings
 }
 
-fn diagnose_node(pod: &PodInfo, snapshot: &ClusterSnapshot) -> Option<PodFinding> {
+fn diagnose_node(pod: &PodInfo, nodes: &[NodeMetric]) -> Option<PodFinding> {
     let node_name = pod.node_name.as_deref()?;
-    let node = snapshot.nodes.iter().find(|n| n.name == node_name)?;
+    let node = nodes.iter().find(|n| n.name == node_name)?;
 
     let problem = if !node.ready {
         "is NotReady"

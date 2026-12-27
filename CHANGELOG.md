@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stream pod, node, and event changes between refreshes with read-only `kubectl get --watch`, so crash loops and new pods appear within a second instead of at the next refresh; disable with `--no-watch` or `watch = false`
 - Add cluster-wide health checks to the incident queue and score: unavailable APIServices, failed PersistentVolumes, namespaces stuck terminating, and admission webhooks that cannot be reached
 - Add `crd_checks` to flag custom resources (e.g. cert-manager Certificates, Flux Kustomizations, Argo CD Applications) whose Ready/Available/Healthy/Synced condition has been `False` for over 5 minutes or whose Argo health is Degraded/Missing
+- Add `cluster verify <kind>/<name>`, a read-only rollout gate for CI/CD: it waits for a Deployment, StatefulSet or DaemonSet to roll out, watches the new pods for a settle window, reports failures with a likely cause and next command (`--json` for pipelines), and exits 0 healthy, 1 failed or regressed, 2 timed out, 3 usage or kubectl error
+- Add the MCP tool `verify_rollout`, the same check with `timeout_seconds` capped at 120 and `settle_seconds` at 30
 
 ### Changed
 - Redesign the landing page in a graphite style with light, dark and system color modes, spring-based motion that respects reduced-motion settings, and CI/CD and theme coverage
@@ -29,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh` refuses to overwrite a binary managed by Homebrew or Cargo
 - Show each workload collection warning once in the error banner instead of repeating the same line from the poll and the snapshot
 - Run `kubectl get --watch` through the shared kubectl setup so user kuberc preferences stay disabled and live streams count toward the process cap
+- Keep each event's namespace, so pressing `T` on an incident outside `default` shows its events in the timeline instead of hiding them all
+- MCP server: stop answering notifications such as `notifications/initialized`, answer `ping`, and report unknown methods with JSON-RPC error `-32601`
 - Show a "metrics unavailable" warning in the TUI when `kubectl top` fails (e.g. no metrics-server) instead of silently showing empty usage
 
 ### Security
