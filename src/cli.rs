@@ -130,28 +130,6 @@ pub enum Commands {
     /// Start an MCP server over stdio
     Mcp,
 
-    /// Compare each workload's requests with its usage and suggest requests
-    Rightsizing {
-        /// Output as JSON
-        #[arg(long)]
-        json: bool,
-
-        /// Prometheus lookback, e.g. 12h or 7d (default: [prometheus].window, then 7d)
-        #[arg(long)]
-        window: Option<String>,
-
-        /// Prometheus usage percentile, above 0 and at most 1 (default: 0.95)
-        #[arg(long)]
-        percentile: Option<f64>,
-
-        /// Prometheus base URL; overrides CLUSTER_PROMETHEUS_URL and [prometheus].url
-        #[arg(long, value_name = "URL")]
-        prometheus_url: Option<String>,
-
-        #[command(flatten)]
-        kubectl_opts: KubectlOptions,
-    },
-
     /// Verify that a rollout is healthy, for CI/CD pipelines
     #[command(after_help = "Exit codes:\n  \
         0  healthy\n  \
@@ -178,6 +156,28 @@ pub enum Commands {
         /// Print the result as JSON (progress goes to stderr)
         #[arg(long)]
         json: bool,
+
+        #[command(flatten)]
+        kubectl_opts: KubectlOptions,
+    },
+
+    /// Compare each workload's requests with its usage and suggest requests
+    Rightsizing {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+
+        /// Prometheus lookback, e.g. 12h or 7d (default: [prometheus].window, then 7d)
+        #[arg(long)]
+        window: Option<String>,
+
+        /// Prometheus usage percentile, above 0 and at most 1 (default: 0.95)
+        #[arg(long)]
+        percentile: Option<f64>,
+
+        /// Prometheus base URL; overrides CLUSTER_PROMETHEUS_URL and [prometheus].url
+        #[arg(long, value_name = "URL")]
+        prometheus_url: Option<String>,
 
         #[command(flatten)]
         kubectl_opts: KubectlOptions,

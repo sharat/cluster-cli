@@ -11,6 +11,7 @@ async fn namespaced_tools_reject_invalid_namespace_before_dispatch() {
         "explain_pod",
         "get_logs",
         "list_nodes",
+        "get_rightsizing",
     ] {
         for namespace in [json!("*"), json!("-option"), json!("a b"), json!(null), json!(17)] {
             let args = json!({"namespace": namespace, "pod_name": "valid-pod"});
@@ -152,6 +153,35 @@ fn verify_rollout_rejects_bad_arguments() {
     ] {
         assert!(verify_arguments(&arguments).is_err(), "{arguments}");
     }
+}
+
+#[tokio::test]
+async fn get_rightsizing_rejects_bad_arguments_before_dispatch() {
+    let server = ClusterMcpServer::new(Config::default());
+    for (arguments, expected) in [
+        (json!({"percentile": "0.95"}), "percentile must be a number"),
+        (json!({"percentile": null}), "percentile must be a number"),
+        (json!({"percentile": 95}), "invalid percentile"),
+        (json!({"window": 7}), "window must be a string"),
+        (json!({"window": "7d]) or vector(1"}), "invalid window"),
+    ] {
+        let error = server.handle_call_tool("get_rightsizing", &arguments).await.unwrap_err();
+        assert!(error.to_string().starts_with(expected), "{arguments}: {error}");
+    }
+}
+
+#[test]
+fn get_rightsizing_is_listed_and_takes_no_url() {
+    let tools = ClusterMcpServer::new(Config::default()).handle_list_tools();
+    let tool = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "get_rightsizing")
+        .unwrap();
+    let properties = tool["inputSchema"]["properties"].as_object().unwrap();
+    let names: Vec<&str> = properties.keys().map(String::as_str).collect();
+    assert_eq!(names, ["namespace", "percentile", "window"]);
 }
 
 /// Feed `messages` to the server loop and collect what it writes back.
