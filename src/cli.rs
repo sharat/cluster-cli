@@ -130,9 +130,6 @@ pub enum Commands {
     /// Start an MCP server over stdio
     Mcp,
 
-    /// Estimate costs: priced right-sizing, idle resources and chargeback
-    Cost(crate::cost_cmd::CostArgs),
-
     /// Verify that a rollout is healthy, for CI/CD pipelines
     #[command(after_help = "Exit codes:\n  \
         0  healthy\n  \
@@ -163,6 +160,9 @@ pub enum Commands {
         #[command(flatten)]
         kubectl_opts: KubectlOptions,
     },
+
+    /// Estimate costs: priced right-sizing, idle resources and chargeback
+    Cost(crate::cost_cmd::CostArgs),
 }
 
 #[derive(Parser, Clone, Default)]
