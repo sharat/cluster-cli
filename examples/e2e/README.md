@@ -34,7 +34,7 @@ examples/e2e/
 ├── test-views.sh                  # Script to drive TUI and capture screenshots
 ├── convert-screenshots.sh         # Convert ANSI text to PNG images
 ├── test-local.sh                  # Local verification script
-└── ansi-to-png.js                 # Node.js helper for ANSI conversion
+└── ansi-to-png.js                 # Draws ANSI captures (incl. 24-bit color) as SVG/PNG
 ```
 
 ### Running Automated Tests Locally
@@ -58,7 +58,7 @@ sudo apt-get install tmux  # Ubuntu/Debian
 # Install screenshot conversion tools (choose one)
 cargo install termshot  # Option 1: Rust-based
 # or
-npm install -g ansi-to-svg && brew install librsvg  # Option 2: Node + SVG
+brew install node librsvg  # Option 2: ansi-to-png.js + rsvg-convert
 ```
 
 #### Running the Full E2E Test
@@ -194,7 +194,8 @@ The `test-views.sh` script accepts a comma-separated list of views to capture:
 - `timeline` - Timeline view (if available on branch)
 - `rightsizing` - Right-sizing view (needs metrics-server; the CI workflow installs it in kind)
 - `help` - Help screen (`?`) with key bindings and the marker legend
-- `no-color` - Dashboard relaunched with `NO_COLOR=1`; relaunches the app, so list it last
+- `no-color` - Dashboard relaunched with `NO_COLOR=1`; relaunches the app, so list it after the other views
+- `themes` - Dashboard relaunched with `--theme tokyo-night` and `--theme catppuccin-latte` (`09-theme-tokyo-night`, `10-theme-catppuccin-latte`); relaunches the app, so list it last
 
 ---
 
