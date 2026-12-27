@@ -8,11 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Add `cluster delivery` and the `list_deliveries` MCP tool to show Argo CD Applications, Flux resources and Helm releases, with a severity per item and `not_installed`/`forbidden` reported per source
 - Experimental GPUI desktop app (`just desktop`) that watches every kubeconfig context at once, with a fleet overview, cluster detail, pod detail with live logs, namespace picker, and desktop notifications for new incidents and grade drops; supports an all-namespaces view and large fleets
 - Stream pod, node, and event changes between refreshes with read-only `kubectl get --watch`, so crash loops and new pods appear within a second instead of at the next refresh; disable with `--no-watch` or `watch = false`
 - Add cluster-wide health checks to the incident queue and score: unavailable APIServices, failed PersistentVolumes, namespaces stuck terminating, and admission webhooks that cannot be reached
 - Add `crd_checks` to flag custom resources (e.g. cert-manager Certificates, Flux Kustomizations, Argo CD Applications) whose Ready/Available/Healthy/Synced condition has been `False` for over 5 minutes or whose Argo health is Degraded/Missing
+- Add `cluster delivery` and the `list_deliveries` MCP tool to show Argo CD Applications, Flux resources and Helm releases, with a severity per item and `not_installed`/`forbidden` reported per source
 - Add `cluster verify <kind>/<name>`, a read-only rollout gate for CI/CD: it waits for a Deployment, StatefulSet or DaemonSet to roll out, watches the new pods for a settle window, reports failures with a likely cause and next command (`--json` for pipelines), and exits 0 healthy, 1 failed or regressed, 2 timed out, 3 usage or kubectl error
 - Add the MCP tool `verify_rollout`, the same check with `timeout_seconds` capped at 120 and `settle_seconds` at 30
 
