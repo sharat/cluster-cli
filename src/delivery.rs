@@ -12,7 +12,7 @@ use crate::data::delivery::{
 };
 use crate::data::delivery_fetch::{Sources, fetch_delivery};
 use crate::data::models::{ALL_NAMESPACES, IncidentSeverity};
-use crate::json_output::{JSON_SCHEMA_VERSION, JsonOutput};
+use crate::json_output::JsonOutput;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Source {
@@ -308,27 +308,26 @@ pub fn tool_definition() -> Value {
     })
 }
 
-pub async fn call_tool(arguments: &Value) -> Result<Value> {
-    let source = match arguments.get("source").and_then(Value::as_str) {
-        None => None,
-        Some(name) => Some(
+/// The result of the `list_deliveries` MCP tool.
+pub async fn tool_output(
+    source: Option<&str>,
+    namespace: Option<&str>,
+    unhealthy_only: bool,
+) -> Result<JsonOutput<DeliveryOutput>> {
+    let source = source
+        .map(|name| {
             <Source as clap::ValueEnum>::from_str(name, true)
-                .map_err(|_| anyhow::anyhow!("source must be argo, flux or helm"))?,
-        ),
-    };
-    let namespace = arguments.get("namespace").and_then(Value::as_str);
-    let unhealthy_only = arguments.get("unhealthy_only").and_then(Value::as_bool).unwrap_or(false);
-    let output = fetch(None, namespace, source, unhealthy_only).await?;
-    let envelope = JsonOutput { version: JSON_SCHEMA_VERSION.to_string(), data: output };
-    Ok(json!({
-        "content": [{"type": "text", "text": serde_json::to_string_pretty(&envelope)?}]
-    }))
+                .map_err(|_| anyhow::anyhow!("source must be argo, flux or helm"))
+        })
+        .transpose()?;
+    Ok(JsonOutput::new(fetch(None, namespace, source, unhealthy_only).await?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::data::delivery::parse_argo_app;
+    use crate::json_output::JSON_SCHEMA_VERSION;
 
     fn snapshot() -> DeliverySnapshot {
         let app = |name: &str, sync: &str, health: &str| {

@@ -415,9 +415,14 @@ fn render_events(f: &mut Frame, area: Rect, app: &AppState, pod_name: &str) {
             pod_events
                 .iter()
                 .map(|e| {
-                    let ts = chrono::DateTime::parse_from_rfc3339(&e.timestamp)
-                        .map(|timestamp| timestamp.format("%H:%M:%S").to_string())
-                        .unwrap_or_else(|_| e.timestamp.clone());
+                    let ts = crate::data::timestamp::parse_rfc3339_with_offset(&e.timestamp)
+                        .map(|(timestamp, offset)| {
+                            timestamp
+                                .to_zoned_datetime(offset.to_time_zone())
+                                .strftime("%H:%M:%S")
+                                .to_string()
+                        })
+                        .unwrap_or_else(|| e.timestamp.clone());
                     let style = if e.event_type == EventType::Warning {
                         Style::default().fg(Color::Yellow)
                     } else {

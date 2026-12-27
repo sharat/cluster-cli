@@ -1,6 +1,6 @@
 //! The read-only `kubectl get` calls behind [`crate::data::delivery`].
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::data::collector::{list_items, run_cmd};
@@ -134,7 +134,7 @@ async fn fetch_helm(namespace: &str) -> (Vec<HelmRelease>, SourceStatus) {
         }
     }
 
-    let mut releases = build_helm_releases(revisions, Utc::now());
+    let mut releases = build_helm_releases(revisions, Timestamp::now());
     if !releases.is_empty() {
         // Best-effort: without it chart and app versions stay `unknown`.
         if let Ok(workloads) = list(HELM_WORKLOADS, namespace).await {

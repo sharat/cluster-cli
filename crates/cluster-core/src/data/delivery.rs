@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -437,7 +437,7 @@ fn helm_severity(status: &str) -> Option<IncidentSeverity> {
 }
 
 /// Group revisions into releases, taking the state of the latest revision.
-pub fn build_helm_releases(revisions: Vec<HelmRevision>, now: DateTime<Utc>) -> Vec<HelmRelease> {
+pub fn build_helm_releases(revisions: Vec<HelmRevision>, now: Timestamp) -> Vec<HelmRelease> {
     let mut grouped: BTreeMap<(String, String), Vec<HelmRevision>> = BTreeMap::new();
     for revision in revisions {
         let key = (revision.namespace.clone(), revision.release.clone());
@@ -450,15 +450,15 @@ pub fn build_helm_releases(revisions: Vec<HelmRevision>, now: DateTime<Utc>) -> 
             let history = revisions.len();
             let latest = revisions.into_iter().max_by_key(|r| r.revision)?;
             let stuck_pending = latest.status.starts_with("pending-")
-                && latest.modified.is_some_and(|at| now.timestamp() - at > STUCK_PENDING_SECS);
+                && latest.modified.is_some_and(|at| now.as_second() - at > STUCK_PENDING_SECS);
             Some(HelmRelease {
                 severity: helm_severity(&latest.status),
                 failed: latest.status == "failed",
                 stuck_pending,
                 last_modified: latest
                     .modified
-                    .and_then(|at| DateTime::from_timestamp(at, 0))
-                    .map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, true)),
+                    .and_then(|at| Timestamp::from_second(at).ok())
+                    .map(|at| at.to_string()),
                 revision: latest.revision,
                 status: latest.status,
                 history,

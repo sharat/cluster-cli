@@ -1,4 +1,4 @@
-use chrono::DateTime;
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::data::delivery::*;
@@ -108,14 +108,18 @@ fn helm_releases_from_table_output() {
     let revisions = parse_helm_table(fixture!("helm_secrets_table.txt"), "*");
     assert_eq!(revisions.len(), 6, "non-Helm rows are ignored");
 
-    let now = DateTime::from_timestamp(1_796_800_000, 0).unwrap();
+    let now = Timestamp::from_second(1_796_800_000).unwrap();
     let releases = build_helm_releases(revisions, now);
     let find = |name: &str| releases.iter().find(|r| r.name == name).unwrap();
 
     let web = find("web");
     assert_eq!((web.namespace.as_str(), web.revision, web.history), ("shop", 2, 2));
     assert_eq!(web.severity, None);
-    assert!(web.last_modified.is_some(), "falls back to createdAt");
+    assert_eq!(
+        web.last_modified,
+        Timestamp::from_second(1_796_500_000).ok().map(|at| at.to_string()),
+        "falls back to createdAt"
+    );
 
     let api = find("api");
     assert_eq!(api.revision, 10, "revisions compare as numbers");
@@ -152,7 +156,7 @@ fn chart_labels_split_at_the_version() {
 
 #[test]
 fn chart_metadata_comes_only_from_agreeing_workload_labels() {
-    let now = DateTime::from_timestamp(1_796_800_000, 0).unwrap();
+    let now = Timestamp::from_second(1_796_800_000).unwrap();
     let mut releases =
         build_helm_releases(parse_helm_table(fixture!("helm_secrets_table.txt"), "*"), now);
     let workload = |release: &str, chart: &str| {

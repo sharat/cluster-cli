@@ -706,8 +706,7 @@ fi</pre>
                             <tr><td><code>3</code></td><td><span class="crit" aria-hidden="true">!!</span> Error</td><td>Stop, fix the check</td></tr>
                         </tbody>
                     </table>
-                    <!-- TODO(sync): confirm the verify_rollout MCP tool name against the merged src/mcp.rs -->
-                    <p>Add <code>--json</code> for a machine-readable verdict. Agents get the same check through the <code>verify_rollout</code> MCP tool.</p>
+                    <p>Add <code>--json</code> for a machine-readable verdict.</p>
                 </div>
             </div>
         </section>
@@ -778,11 +777,9 @@ fi</pre>
                 <li><strong>list_pods</strong>Pod status, resource usage, readiness</li>
                 <li><strong>describe_pod</strong>Detailed pod information</li>
                 <li><strong>explain_pod</strong>Diagnosis findings with severity, likely cause, and next kubectl command</li>
-                <li><strong>get_logs</strong>Fetch pod logs</li>
+                <li><strong>get_logs</strong>Fetch up to 10,000 lines of pod logs (256 KiB max)</li>
                 <li><strong>list_nodes</strong>Node metrics and conditions</li>
                 <li><strong>list_contexts</strong>Available kubectl contexts</li>
-                <!-- TODO(sync): confirm the verify_rollout tool name and description against the merged src/mcp.rs -->
-                <li><strong>verify_rollout</strong>Check that a rollout came up healthy</li>
             </ul>
 
             <h3 class="sub">Example queries</h3>
