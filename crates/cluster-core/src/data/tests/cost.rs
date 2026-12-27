@@ -1,9 +1,9 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::*;
 
-fn now() -> DateTime<Utc> {
+fn now() -> Timestamp {
     "2026-06-30T00:00:00Z".parse().expect("timestamp")
 }
 
@@ -412,4 +412,19 @@ fn every_suggested_command_is_read_only() {
             finding.command
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn csv_export_is_private_and_never_overwrites() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let report = report(&inputs(), &pricing(""), GroupBy::Namespace, None);
+    let path = format!("cost-export-test-{}.csv", std::process::id());
+    write_chargeback_csv(&report, &path).expect("first export");
+    let mode = std::fs::metadata(&path).expect("metadata").permissions().mode();
+    let again = write_chargeback_csv(&report, &path);
+    std::fs::remove_file(&path).expect("cleanup");
+    assert_eq!(mode & 0o777, 0o600);
+    assert!(again.is_err());
 }

@@ -452,29 +452,24 @@ impl ClusterMcpServer {
             }
 
             "get_costs" => {
-                let flag = |key| arguments.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+                let flag = |key| arguments.get(key).and_then(Value::as_bool).unwrap_or(false);
+                let all_namespaces = flag("all_namespaces");
                 let args = CostArgs {
-                    all_namespaces: flag("all_namespaces"),
+                    all_namespaces,
                     waste: flag("include_waste"),
-                    by: arguments
-                        .get("by")
-                        .and_then(|v| v.as_str())
+                    by: optional_string(arguments, "by")?
                         .map(GroupBy::parse)
                         .transpose()
                         .map_err(anyhow::Error::msg)?,
                     kubectl_opts: KubectlOptions {
                         context: None,
-                        namespace: namespace.map(String::from),
+                        namespace: (!all_namespaces)
+                            .then(|| namespace().map(String::from))
+                            .transpose()?,
                     },
                     ..CostArgs::default()
                 };
-                let report = collect_report(&self.config, &args).await?;
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&JsonOutput::new(report))?
-                    }]
-                }))
+                tool_text(&JsonOutput::new(collect_report(&self.config, &args).await?))
             }
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),

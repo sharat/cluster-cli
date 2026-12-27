@@ -10,13 +10,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::{Result, bail};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::data::collector::{self, NODE_POOL_LABEL_KEYS};
 use crate::data::models::{ALL_NAMESPACES, IncidentSeverity, PodInfo, PodOwner};
 use crate::data::rightsizing::{self, SizingVerdict, WorkloadSizing};
+use crate::data::timestamp::parse_rfc3339;
 
 /// Example on-demand price of one vCPU for one hour. Not your bill.
 pub const DEFAULT_CPU_CORE_HOUR: f64 = 0.031611;
@@ -512,7 +513,7 @@ pub struct ReportOptions<'a> {
     pub context: Option<String>,
     pub by: GroupBy,
     pub include_waste: bool,
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
 }
 
 /// Build the report. `opencost` is `None` when OpenCost is not configured, and
@@ -795,9 +796,9 @@ fn text<'a>(value: &'a Value, pointer: &str) -> &'a str {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn days_since(timestamp: &str, now: DateTime<Utc>) -> Option<i64> {
-    let then = DateTime::parse_from_rfc3339(timestamp).ok()?;
-    Some(now.signed_duration_since(then).num_days())
+fn days_since(timestamp: &str, now: Timestamp) -> Option<i64> {
+    let then = parse_rfc3339(timestamp)?;
+    Some(now.duration_since(then).as_secs() / 86_400)
 }
 
 fn finding(
@@ -830,7 +831,7 @@ fn find_waste(
     sizings: &[WorkloadSizing],
     pricing: &Pricing,
     scope: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<WasteFinding> {
     use IncidentSeverity::{Elevated, Warning};
     let mut findings = Vec::new();
@@ -1073,12 +1074,7 @@ fn find_waste(
 pub fn write_chargeback_csv(report: &CostReport, path: &str) -> Result<usize, String> {
     use std::io::Write;
 
-    let candidate = crate::data::fetcher::export_path(path)?;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(candidate)
-        .map_err(|e| format!("Failed to create export `{path}`: {e}"))?;
+    let mut file = crate::data::fetcher::create_export(path)?;
     file.write_all(chargeback_csv(report).as_bytes()).map_err(|e| e.to_string())?;
     Ok(report.chargeback.rows.len())
 }

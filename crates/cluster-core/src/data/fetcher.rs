@@ -532,7 +532,7 @@ fn secs_until_next_boundary(interval_secs: u64) -> u64 {
     if elapsed_in_window == 0 { interval_secs } else { interval_secs - elapsed_in_window }
 }
 
-pub(crate) fn export_path(path: &str) -> Result<&std::path::Path, String> {
+fn export_path(path: &str) -> Result<&std::path::Path, String> {
     use std::path::{Component, Path};
 
     let candidate = Path::new(path);
@@ -548,7 +548,7 @@ pub(crate) fn export_path(path: &str) -> Result<&std::path::Path, String> {
     Ok(candidate)
 }
 
-fn create_export(path: &str) -> Result<std::fs::File, String> {
+pub(crate) fn create_export(path: &str) -> Result<std::fs::File, String> {
     let candidate = export_path(path)?;
     let mut options = std::fs::OpenOptions::new();
     // Set permissions at creation, before any sensitive data is written.

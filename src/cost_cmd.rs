@@ -100,7 +100,7 @@ async fn collect(config: &Config, args: &CostArgs, context: Option<String>) -> R
         context,
         by: args.by.clone().unwrap_or_default(),
         include_waste: args.waste,
-        now: chrono::Utc::now(),
+        now: jiff::Timestamp::now(),
     };
     Ok(build_report(&inputs?, &pricing, opencost, options))
 }
@@ -414,7 +414,7 @@ mod tests {
             context: Some("kind".to_string()),
             by: GroupBy::Namespace,
             include_waste: true,
-            now: chrono::Utc::now(),
+            now: jiff::Timestamp::now(),
         };
         build_report(&inputs, &pricing, None, options)
     }

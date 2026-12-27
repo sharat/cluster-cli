@@ -392,7 +392,7 @@ cluster cost --json --cpu-price 0.04 --memory-price 0.005
 | `-n <ns>` / `-A` | One namespace (default) or all |
 | `--by namespace` / `--by label=<key>` | Chargeback grouping; pods without the label go to `unallocated`. The table is printed when `--by` is given |
 | `--waste` | Also look for idle and wasted resources |
-| `--csv <file>` | Write chargeback rows to a new file. Plain filename in the current directory; existing files are not overwritten |
+| `--csv <file>` | Write chargeback rows to a new file. Plain filename in the current directory, created owner-only on Unix; existing files are not overwritten |
 | `--cpu-price` / `--memory-price` | Price per core-hour and per GiB-hour. Replaces configured base and node-pool prices |
 | `--context <name>` | kubectl context to read (honored by `cost`) |
 | `--json` | JSON output |
