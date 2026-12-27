@@ -186,10 +186,16 @@ cluster-cli does not provide built-in context switching. Use kubectl to manage c
 
 ### Installation Method Detection
 
-cluster-cli remembers how it was installed:
-- **curl**: Installed via install.sh script
-- **homebrew**: Installed via Homebrew
-- **cargo**: Installed via `cargo install`
+cluster-cli looks at the running binary, following symlinks. The first match wins:
+
+| Method | Detected when |
+|--------|---------------|
+| **homebrew** | The binary is inside a Homebrew `Cellar` |
+| **cargo** | Cargo's install record (`.crates.toml`) lists cluster-cli for this binary |
+| **curl** | `install.sh` recorded itself in the config directory |
+| **cargo** | The binary is in `$CARGO_HOME/bin` or `~/.cargo/bin` |
+| **curl** | The binary is in `~/.local/bin` or `/usr/local/bin` |
+| **unknown** | Anything else, such as a manual download |
 
 ### Checking for Updates
 
@@ -205,12 +211,14 @@ Queries the GitHub releases API. If a newer release exists, it prints the curren
 cluster --upgrade
 ```
 
-Automatically upgrades using the detected installation method:
-- **curl** (or unknown): Re-runs the installer from the immutable release tag
-- **homebrew**: Runs `brew upgrade cluster-cli`
-- **cargo**: Runs `cargo install cluster-cli`
+Upgrades through the same channel the binary was installed with:
 
-The curl-based upgrade fetches the installer script from the currently running binary's release tag and verifies it against the bundled copy before execution.
+- **curl**: Runs the installer built into the binary and replaces that binary in its current directory. Uses `sudo` if the directory is not writable. A renamed binary is left unchanged
+- **homebrew**: Runs `brew upgrade cluster-cli`, and reports an error if the formula does not provide the new release yet
+- **cargo**: Runs `cargo install --git https://github.com/sharat/cluster-cli --tag <latest> --locked cluster-cli` (with `--root` for custom roots). This compiles from source
+- **unknown**: Changes nothing and prints where to download the new release
+
+The installer downloads the release from github.com and verifies its SHA-256 checksum. It refuses to overwrite a binary managed by Homebrew or Cargo.
 
 ### Installation Info
 
@@ -221,6 +229,8 @@ cluster --info
 Shows:
 - Version number
 - Installation method
+- Binary path (symlinks resolved)
+- What `--upgrade` will run
 - Config directory location
 
 ## Partial Configuration Files
