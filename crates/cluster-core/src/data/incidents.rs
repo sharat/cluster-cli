@@ -4,6 +4,8 @@ use crate::data::models::{
     ClusterEvent, ClusterSignals, IncidentBucket, IncidentSeverity, IncidentTarget,
 };
 
+use super::timestamp::parse_rfc3339;
+
 pub fn build_incident_buckets(signals: &ClusterSignals) -> Vec<IncidentBucket> {
     let ClusterSignals { nodes, pods, events, resource_problems } = *signals;
     let mut buckets: HashMap<String, IncidentAccumulator> = HashMap::new();
@@ -236,11 +238,8 @@ fn is_timestamp_newer(new: &str, existing: &str) -> bool {
         return false;
     }
     // Try to parse both as RFC3339 for proper comparison
-    match (
-        chrono::DateTime::parse_from_rfc3339(new),
-        chrono::DateTime::parse_from_rfc3339(existing),
-    ) {
-        (Ok(new_dt), Ok(existing_dt)) => new_dt > existing_dt,
+    match (parse_rfc3339(new), parse_rfc3339(existing)) {
+        (Some(new_dt), Some(existing_dt)) => new_dt > existing_dt,
         // Fall back to string comparison if parsing fails
         _ => new > existing,
     }

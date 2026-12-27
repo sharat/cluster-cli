@@ -17,7 +17,7 @@ echo
 
 # Create test responses file
 TEST_OUTPUT=$(mktemp)
-trap "rm -f $TEST_OUTPUT" EXIT
+trap 'rm -f -- "$TEST_OUTPUT"' EXIT
 
 # Send test requests to MCP server and capture responses
 {

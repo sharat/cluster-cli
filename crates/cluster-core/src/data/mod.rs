@@ -8,6 +8,7 @@ pub mod models;
 pub mod rightsizing;
 pub mod store;
 pub mod timeline;
+pub mod timestamp;
 pub mod verify;
 pub mod watch;
 
