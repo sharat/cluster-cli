@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 
 use crate::config::ConfigOverrides;
+use crate::log_insights::PatternArgs;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -103,7 +104,8 @@ pub enum Commands {
     /// Stream logs from a pod
     Logs {
         /// Pod name
-        pod: String,
+        #[arg(required_unless_present = "workload", conflicts_with = "workload")]
+        pod: Option<String>,
 
         /// Container name (if pod has multiple containers)
         #[arg(short, long)]
@@ -120,6 +122,9 @@ pub enum Commands {
         /// Include timestamps
         #[arg(long)]
         timestamps: bool,
+
+        #[command(flatten)]
+        patterns: PatternArgs,
 
         #[command(flatten)]
         kubectl_opts: KubectlOptions,

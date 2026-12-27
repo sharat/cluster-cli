@@ -54,6 +54,9 @@ pub struct Config {
     /// incident queue, e.g. `certificates.cert-manager.io`.
     #[serde(default)]
     pub crd_checks: Vec<String>,
+    /// The `[logs]` table.
+    #[serde(default)]
+    pub logs: crate::data::log_patterns::LogsConfig,
 }
 
 fn default_watch() -> bool {
@@ -70,6 +73,7 @@ impl Default for Config {
             node_pool_filter: None,
             watch: default_watch(),
             crd_checks: Vec::new(),
+            logs: Default::default(),
         }
     }
 }

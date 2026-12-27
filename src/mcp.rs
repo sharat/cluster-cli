@@ -13,6 +13,7 @@ use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
 };
+use crate::log_insights;
 
 const MCP_SERVER_NAME: &str = "cluster-cli";
 const MCP_SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -204,7 +205,8 @@ impl ClusterMcpServer {
                         "type": "object",
                         "properties": {}
                     }
-                }
+                },
+                log_insights::mcp_tool()
             ]
         })
     }
@@ -429,6 +431,8 @@ impl ClusterMcpServer {
                     }]
                 }))
             }
+
+            "log_patterns" => log_insights::call_mcp_tool(&self.config, &arguments).await,
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),
         }

@@ -15,6 +15,7 @@ mod cli;
 mod events;
 mod headless;
 mod json_output;
+mod log_insights;
 mod mcp;
 mod ui;
 mod updater;
@@ -114,7 +115,20 @@ async fn main() -> Result<()> {
             Commands::Nodes { json, verbose, kubectl_opts } => {
                 return headless::handle_nodes(kubectl_opts, &config, *json, *verbose).await;
             }
-            Commands::Logs { pod, container, tail, follow, timestamps, kubectl_opts } => {
+            Commands::Logs { pod, container, tail, follow, timestamps, patterns, kubectl_opts } => {
+                if patterns.summarize() {
+                    return log_insights::handle_patterns(
+                        kubectl_opts,
+                        &config,
+                        pod.as_deref(),
+                        container.as_deref(),
+                        *tail,
+                        patterns,
+                    )
+                    .await;
+                }
+                // clap requires a pod unless --workload is given.
+                let pod = pod.as_deref().expect("pod name");
                 return headless::handle_logs(
                     kubectl_opts,
                     &config,
