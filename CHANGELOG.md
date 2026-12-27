@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Show each workload collection warning once in the error banner instead of repeating the same line from the poll and the snapshot
 - Run `kubectl get --watch` through the shared kubectl setup so user kuberc preferences stay disabled and live streams count toward the process cap
+- Keep each event's namespace, so pressing `T` on an incident outside `default` shows its events in the timeline instead of hiding them all
 
 ### Security
 - Update `rustls-webpki`, `webpki-root-certs` and `url` to fix RUSTSEC-2026-0382, RUSTSEC-2026-0383 and RUSTSEC-2026-0592

@@ -1385,6 +1385,7 @@ mod tests {
             vec![],
             vec![],
             vec![ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "api-0".to_string(),
                 reason: "Started".to_string(),

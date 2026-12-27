@@ -329,6 +329,7 @@ mod tests {
         ];
         let events = vec![
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "api".to_string(),
                 reason: "BackOff".to_string(),
@@ -338,6 +339,7 @@ mod tests {
                 timestamp: "2026-03-09T10:00:00Z".to_string(),
             },
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "pending".to_string(),
                 reason: "FailedScheduling".to_string(),
@@ -366,6 +368,7 @@ mod tests {
     #[test]
     fn image_pull_backoff_event_is_bucketed_as_image_pull() {
         let events = vec![ClusterEvent {
+            namespace: "default".to_string(),
             kind: "Pod".to_string(),
             name: "web".to_string(),
             reason: "BackOff".to_string(),
@@ -388,6 +391,7 @@ mod tests {
         let pods = vec![pod("api", true, false, "Waiting (ImagePullBackOff)")];
         let events = vec![
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Deployment".to_string(),
                 name: "api".to_string(),
                 reason: "ProgressDeadlineExceeded".to_string(),
@@ -397,6 +401,7 @@ mod tests {
                 timestamp: "2026-03-09T10:02:00Z".to_string(),
             },
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "ReplicaSet".to_string(),
                 name: "api-7f9c".to_string(),
                 reason: "BackOff".to_string(),
@@ -434,6 +439,7 @@ mod tests {
         let pods = vec![];
         let events = vec![
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "api".to_string(),
                 reason: "FailedScheduling".to_string(),
@@ -443,6 +449,7 @@ mod tests {
                 timestamp: "2026-03-09T10:00:00Z".to_string(),
             },
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Node".to_string(),
                 name: "node-a".to_string(),
                 reason: "FailedScheduling".to_string(),
@@ -497,6 +504,7 @@ mod tests {
     #[test]
     fn unreachable_webhook_events_are_critical() {
         let events = vec![ClusterEvent {
+            namespace: "default".to_string(),
             kind: "ReplicaSet".to_string(),
             name: "api-7f9c".to_string(),
             reason: "FailedCreate".to_string(),

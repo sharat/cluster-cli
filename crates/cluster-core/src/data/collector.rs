@@ -1750,6 +1750,12 @@ pub fn build_events<'a>(items: impl IntoIterator<Item = &'a Value>) -> Vec<Clust
             ClusterEvent {
                 kind: str_at("/involvedObject/kind").unwrap_or("Unknown").to_string(),
                 name: str_at("/involvedObject/name").unwrap_or("Unknown").to_string(),
+                // Cluster-scoped objects have no involvedObject.namespace; the
+                // event itself still lives in one.
+                namespace: str_at("/involvedObject/namespace")
+                    .or_else(|| str_at("/metadata/namespace"))
+                    .unwrap_or("")
+                    .to_string(),
                 reason: str_at("/reason").unwrap_or("").to_string(),
                 message: str_at("/message").unwrap_or("").to_string(),
                 event_type: if str_at("/type") == Some("Warning") {
@@ -2360,6 +2366,7 @@ mod tests {
 
         let events = vec![
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "ReplicaSet".to_string(),
                 name: "api-5d9c7".to_string(),
                 reason: "SuccessfulCreate".to_string(),
@@ -2369,6 +2376,7 @@ mod tests {
                 timestamp: "2026-03-09T10:00:00Z".to_string(),
             },
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "api-abc".to_string(),
                 reason: "Started".to_string(),
@@ -2855,6 +2863,18 @@ mod tests {
         assert_eq!(names, vec!["web", "api", "old"]);
         assert_eq!(events[0].count, 9);
         assert_eq!(events[0].timestamp, "2026-10-14T06:50:00.000000Z");
+    }
+
+    #[test]
+    fn parse_events_reads_the_namespace_of_the_involved_object() {
+        let events = parse_events(&serde_json::json!({"items": [
+            {"metadata": {"namespace": "other"}, "lastTimestamp": "2026-10-14T00:00:02Z",
+             "involvedObject": {"kind": "Pod", "name": "a", "namespace": "payments"}},
+            {"metadata": {"namespace": "default"}, "lastTimestamp": "2026-10-14T00:00:01Z",
+             "involvedObject": {"kind": "Node", "name": "n"}}
+        ]}));
+        let namespaces: Vec<&str> = events.iter().map(|e| e.namespace.as_str()).collect();
+        assert_eq!(namespaces, ["payments", "default"]);
     }
 
     #[test]

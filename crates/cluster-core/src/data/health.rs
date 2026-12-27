@@ -210,6 +210,7 @@ mod tests {
         }];
         let events = vec![
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "api".to_string(),
                 reason: "FailedScheduling".to_string(),
@@ -219,6 +220,7 @@ mod tests {
                 timestamp: "2026-03-09T10:00:00Z".to_string(),
             },
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Deployment".to_string(),
                 name: "api".to_string(),
                 reason: "ProgressDeadlineExceeded".to_string(),
