@@ -127,6 +127,24 @@ pub enum Commands {
 
     /// Start an MCP server over stdio
     Mcp,
+
+    /// Show Argo CD, Flux and Helm delivery state (all namespaces unless -n is given)
+    Delivery {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+
+        /// Include messages and unhealthy resources in the text output
+        #[arg(long)]
+        verbose: bool,
+
+        /// Only query one source
+        #[arg(long, value_enum)]
+        source: Option<crate::delivery::Source>,
+
+        #[command(flatten)]
+        kubectl_opts: KubectlOptions,
+    },
 }
 
 #[derive(Parser, Clone)]

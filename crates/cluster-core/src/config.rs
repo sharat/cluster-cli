@@ -30,6 +30,13 @@ pub struct ConfigOverrides {
     no_watch: bool,
 }
 
+impl ConfigOverrides {
+    /// The namespace given with the global `--namespace` flag, if any.
+    pub fn namespace_flag(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+}
+
 /// Bounds for the refresh interval. Zero would divide by zero when aligning
 /// ticks to clock boundaries, and huge values overflow `Instant` arithmetic.
 pub const MIN_REFRESH_SECS: u64 = 1;

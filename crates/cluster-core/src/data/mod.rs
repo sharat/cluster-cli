@@ -1,5 +1,7 @@
 pub mod checks;
 pub mod collector;
+pub mod delivery;
+pub mod delivery_fetch;
 pub mod diagnosis;
 pub mod fetcher;
 pub mod health;

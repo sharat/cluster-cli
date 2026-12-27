@@ -197,6 +197,7 @@ impl ClusterMcpServer {
                         }
                     }
                 },
+                crate::delivery::tool_definition(),
                 {
                     "name": "list_contexts",
                     "description": "List available kubectl contexts and show the current context.",
@@ -409,6 +410,8 @@ impl ClusterMcpServer {
                     }]
                 }))
             }
+
+            "list_deliveries" => crate::delivery::call_tool(&arguments).await,
 
             "list_contexts" => {
                 let contexts_output = collector::fetch_contexts().await?;

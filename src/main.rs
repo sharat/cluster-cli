@@ -12,6 +12,7 @@ use tokio::{sync::mpsc, time::interval};
 
 mod app;
 mod cli;
+mod delivery;
 mod events;
 mod headless;
 mod json_output;
@@ -128,6 +129,18 @@ async fn main() -> Result<()> {
             }
             Commands::Mcp => {
                 return mcp::run_mcp_server(config).await;
+            }
+            Commands::Delivery { json, verbose, source, kubectl_opts } => {
+                let namespace =
+                    kubectl_opts.namespace.as_deref().or_else(|| cli.config.namespace_flag());
+                return delivery::handle_delivery(
+                    kubectl_opts.context.as_deref(),
+                    namespace,
+                    *source,
+                    *json,
+                    *verbose,
+                )
+                .await;
             }
         }
     }

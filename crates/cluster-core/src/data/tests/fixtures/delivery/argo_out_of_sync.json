@@ -1,0 +1,17 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {"name": "api", "namespace": "argocd"},
+  "spec": {
+    "destination": {"name": "in-cluster", "namespace": "shop"},
+    "sources": [{"repoURL": "https://bot:s3cr3t@git.example.com/deploy.git", "chart": "api", "targetRevision": "1.4.x"}]
+  },
+  "status": {
+    "sync": {"status": "OutOfSync", "revisions": ["1.4.2"]},
+    "health": {"status": "Healthy"},
+    "resources": [
+      {"kind": "ConfigMap", "namespace": "shop", "name": "api-config", "status": "OutOfSync"},
+      {"kind": "Service", "namespace": "shop", "name": "api", "status": "Synced"}
+    ]
+  }
+}
