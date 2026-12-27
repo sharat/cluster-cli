@@ -24,6 +24,7 @@ fn build_timeline_includes_warning_events() {
         workloads: vec![],
         pods: vec![],
         events: vec![ClusterEvent {
+            namespace: "default".to_string(),
             kind: "Pod".to_string(),
             name: "api".to_string(),
             reason: "FailedScheduling".to_string(),
@@ -405,6 +406,7 @@ fn create_snapshot_with_mixed_events() -> ClusterSnapshot {
         workloads: vec![],
         pods: vec![pod1, pod2],
         events: vec![ClusterEvent {
+            namespace: "default".to_string(),
             kind: "Pod".to_string(),
             name: "db".to_string(),
             reason: "FailedScheduling".to_string(),
@@ -438,6 +440,7 @@ fn build_timeline_includes_deployment_rollouts() {
         pods: vec![],
         events: vec![
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Deployment".to_string(),
                 name: "api".to_string(),
                 reason: "ScalingReplicaSet".to_string(),
@@ -447,6 +450,7 @@ fn build_timeline_includes_deployment_rollouts() {
                 timestamp: "2026-03-09T10:00:00Z".to_string(),
             },
             ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Deployment".to_string(),
                 name: "api".to_string(),
                 reason: "NewRevision".to_string(),
@@ -591,6 +595,7 @@ fn detect_image_change_in_rollout() {
         workloads: vec![],
         pods: vec![],
         events: vec![ClusterEvent {
+            namespace: "default".to_string(),
             kind: "Deployment".to_string(),
             name: "api".to_string(),
             reason: "ImageUpdated".to_string(),
@@ -648,4 +653,18 @@ fn create_snapshot_with_mixed_namespaces() -> ClusterSnapshot {
         error: None,
         context_name: Some("test".to_string()),
     }
+}
+
+#[test]
+fn event_entries_keep_their_namespace_so_filtering_by_it_finds_them() {
+    let list = [serde_json::json!({
+        "type": "Warning", "reason": "BackOff", "message": "Back-off restarting failed container",
+        "lastTimestamp": "2026-10-14T00:00:00Z",
+        "involvedObject": {"kind": "Pod", "name": "api", "namespace": "payments"}
+    })];
+    let mut snapshot = create_empty_snapshot();
+    snapshot.events = crate::data::collector::build_events(&list);
+    let entries = build_timeline(&snapshot);
+    let found = filter_timeline_entries(&entries, None, Some("payments"), None);
+    assert!(found.iter().any(|entry| entry.resource_name == "Pod/api"), "{entries:?}");
 }

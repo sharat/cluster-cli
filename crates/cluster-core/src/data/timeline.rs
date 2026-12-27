@@ -155,7 +155,7 @@ pub fn build_timeline(snapshot: &ClusterSnapshot) -> Vec<TimelineEntry> {
             timestamp: event.timestamp.clone(),
             kind,
             severity,
-            namespace: Some(extract_namespace_from_event(event)),
+            namespace: event_namespace(event),
             resource_name: format!("{}/{}", event.kind, event.name),
             message: event.message.clone(),
             details: vec![
@@ -255,7 +255,7 @@ pub fn build_timeline(snapshot: &ClusterSnapshot) -> Vec<TimelineEntry> {
                     RolloutType::ScaledUp | RolloutType::ScaledDown => IncidentSeverity::Elevated,
                     RolloutType::Failed => IncidentSeverity::Warning,
                 },
-                namespace: Some(extract_namespace_from_event(event)),
+                namespace: event_namespace(event),
                 resource_name: format!("{}/{}", event.kind, event.name),
                 message: event.message.clone(),
                 details,
@@ -318,11 +318,8 @@ fn classify_event_kind(event: &ClusterEvent) -> TimelineEntryKind {
     }
 }
 
-/// Extract namespace from an event (defaults to "default" if not present).
-fn extract_namespace_from_event(_event: &ClusterEvent) -> String {
-    // For now, we don't have namespace info in ClusterEvent directly
-    // This would need to be added to the data collection layer
-    "default".to_string()
+fn event_namespace(event: &ClusterEvent) -> Option<String> {
+    (!event.namespace.is_empty()).then(|| event.namespace.clone())
 }
 
 /// Add timeline entries for unhealthy node conditions.
@@ -616,6 +613,7 @@ mod tests {
             workloads: vec![],
             pods: vec![],
             events: vec![ClusterEvent {
+                namespace: "default".to_string(),
                 kind: "Pod".to_string(),
                 name: "api".to_string(),
                 reason: "FailedScheduling".to_string(),

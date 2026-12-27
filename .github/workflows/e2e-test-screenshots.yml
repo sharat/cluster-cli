@@ -146,6 +146,41 @@ jobs:
           echo "Captured screenshots:"
           ls -lh screenshots/
       
+      # The workflow changes the cluster with kubectl; cluster-cli only reads it.
+      - name: Assert cluster verify gates rollouts
+        run: |
+          cluster=./target/release/cluster
+
+          expect_exit() {
+            local want=$1; shift
+            local got=0
+            "$@" || got=$?
+            echo "exit code: $got (expected $want)" >&2
+            test "$got" -eq "$want"
+          }
+
+          echo "::group::healthy update exits 0"
+          kubectl set env deployment/verify-demo VERIFY_REVISION="$GITHUB_RUN_ID"
+          expect_exit 0 "$cluster" verify deploy/verify-demo --timeout 3m --settle 20s
+          echo "::endgroup::"
+
+          echo "::group::broken image exits 1"
+          kubectl set image deployment/verify-demo app=nginx:does-not-exist-verify
+          expect_exit 1 "$cluster" verify deploy/verify-demo --timeout 3m --settle 20s
+          echo "::endgroup::"
+
+          echo "::group::--json has a verdict"
+          expect_exit 1 "$cluster" verify deploy/verify-demo --timeout 1m --settle 5s --json > verify.json
+          jq . verify.json
+          jq -e '.data.verdict == "failed" and .data.exit_code == 1' verify.json
+          jq -e '.data.findings[0].next_command | startswith("kubectl ")' verify.json
+          echo "::endgroup::"
+
+          echo "::group::usage errors exit 3"
+          expect_exit 3 "$cluster" verify pod/verify-demo
+          expect_exit 3 "$cluster" verify deploy/no-such-deployment
+          echo "::endgroup::"
+
       - name: Convert ANSI to PNG
         run: |
           # Convert all ANSI text files to PNG

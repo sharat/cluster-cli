@@ -1,4 +1,5 @@
 use anyhow::Result;
+use std::io::{IsTerminal, Write};
 use std::time::Duration;
 
 use crate::cli::KubectlOptions;
@@ -7,11 +8,131 @@ use crate::data::collector;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
 use crate::data::models::{ClusterSignals, ClusterSnapshot};
+use crate::data::verify::{
+    self, FailOn, Verdict, VerifyOptions, VerifyReport, WorkloadRef, validate_object_name,
+};
 use crate::json_output::{
     JsonOutput, build_health_output, build_incidents_output, build_nodes_output, build_pods_output,
 };
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The `verify` arguments other than the kubectl options.
+pub struct VerifyRequest {
+    pub target: WorkloadRef,
+    pub timeout: Duration,
+    pub settle: Duration,
+    pub fail_on: FailOn,
+    pub json: bool,
+}
+
+/// The namespace `verify` checks: `-n`, the config file, the context's
+/// namespace (where `kubectl apply` would have put the workload), `default`.
+pub async fn verify_namespace(explicit: Option<&str>, config: &Config) -> Result<String> {
+    let namespace = match explicit.filter(|ns| !ns.is_empty()) {
+        Some(ns) => ns.to_string(),
+        None if !config.namespace.is_empty() => config.namespace.clone(),
+        None => collector::fetch_current_namespace()
+            .await
+            .ok()
+            .filter(|ns| !ns.trim().is_empty())
+            .unwrap_or_else(|| "default".to_string()),
+    };
+    validate_object_name(&namespace).map_err(anyhow::Error::msg)?;
+    Ok(namespace)
+}
+
+/// Run `cluster verify` and return its exit code. Progress goes to stderr and
+/// the verdict to stdout.
+pub async fn handle_verify(
+    kubectl_opts: &KubectlOptions,
+    config: &Config,
+    request: VerifyRequest,
+) -> Result<u8> {
+    let run = async {
+        let options = VerifyOptions {
+            namespace: verify_namespace(kubectl_opts.namespace.as_deref(), config).await?,
+            target: request.target,
+            timeout: request.timeout,
+            settle: request.settle,
+            fail_on: request.fail_on,
+        };
+        let tty = std::io::stderr().is_terminal();
+        let result = verify::verify(options, |elapsed, progress| {
+            let line = format!("[{:>4}s] {progress}", elapsed.as_secs());
+            if tty {
+                // Rewrite one status line; clip it so it cannot wrap.
+                let line: String = line.chars().take(78).collect();
+                eprint!("\r\x1b[2K{line}");
+            } else {
+                eprintln!("{line}");
+            }
+        })
+        .await;
+        if tty {
+            eprint!("\r\x1b[2K");
+        }
+        result
+    };
+    let report = match &kubectl_opts.context {
+        Some(context) => collector::with_context(context.clone(), run).await?,
+        None => run.await?,
+    };
+
+    let code = report.exit_code;
+    let output = if request.json {
+        serde_json::to_string_pretty(&JsonOutput::new(report))? + "\n"
+    } else {
+        format_verify_report(&report)
+    };
+    // A closed pipe (`| head`) must not turn the verdict into a panic.
+    let _ = std::io::stdout().write_all(output.as_bytes());
+    Ok(code)
+}
+
+fn format_verify_report(report: &VerifyReport) -> String {
+    let verdict = match report.verdict {
+        Verdict::Healthy => "HEALTHY",
+        Verdict::Failed => "FAILED",
+        Verdict::Timeout => "TIMEOUT",
+    };
+    let revision = |r: Option<u64>| r.map_or_else(|| "-".to_string(), |r| r.to_string());
+    let images = |list: &[String]| {
+        if list.is_empty() { "-".to_string() } else { list.join(", ") }
+    };
+    let replicas = report.replicas;
+    let mut lines = vec![
+        String::new(),
+        format!("{verdict}: {} in namespace {}", report.workload, report.namespace),
+        format!("  {}", report.summary),
+        format!(
+            "  Revision:  {} -> {}",
+            revision(report.revision.from),
+            revision(report.revision.to)
+        ),
+        format!("  Images:    {} -> {}", images(&report.images.from), images(&report.images.to)),
+        format!(
+            "  Replicas:  {} desired, {} updated, {} ready, {} available",
+            replicas.desired, replicas.updated, replicas.ready, replicas.available
+        ),
+        format!("  Duration:  {}s", report.duration_secs),
+    ];
+    if !report.findings.is_empty() {
+        lines.push("Findings:".to_string());
+        for finding in &report.findings {
+            let target = match (&finding.pod, &finding.container) {
+                (Some(pod), Some(container)) => format!("{pod}/{container}: "),
+                (Some(pod), None) => format!("{pod}: "),
+                _ => String::new(),
+            };
+            lines.push(format!("  [{}] {target}{}", finding.severity, finding.reason));
+            lines.push(format!("      {}", finding.cause));
+            lines.push(format!("      Next: {}", finding.next_command));
+        }
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
 
 /// Fetch a complete cluster snapshot for headless operations
 async fn fetch_snapshot(kubectl_opts: &KubectlOptions, config: &Config) -> Result<ClusterSnapshot> {
@@ -246,4 +367,76 @@ pub async fn handle_logs(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::models::IncidentSeverity;
+    use crate::data::verify::{Change, Replicas, VerifyFinding};
+
+    fn report() -> VerifyReport {
+        VerifyReport {
+            workload: "deployment/api".to_string(),
+            namespace: "prod".to_string(),
+            verdict: Verdict::Failed,
+            exit_code: 1,
+            summary: "New pods are failing: CrashLoopBackOff".to_string(),
+            revision: Change { from: Some(1), to: Some(2) },
+            images: Change { from: vec!["api:1".to_string()], to: vec!["api:2".to_string()] },
+            replicas: Replicas { desired: 3, updated: 1, ready: 3, available: 3 },
+            duration_secs: 12,
+            findings: vec![VerifyFinding {
+                severity: "critical",
+                pod: Some("api-2-x".to_string()),
+                container: Some("app".to_string()),
+                reason: "CrashLoopBackOff".to_string(),
+                cause: "exit 1".to_string(),
+                next_command: "kubectl logs api-2-x -n prod --previous".to_string(),
+                level: IncidentSeverity::Critical,
+            }],
+            new_warning_events: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn verify_json_shape_is_stable() {
+        let value = serde_json::to_value(JsonOutput::new(report())).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "version": "1.0.0",
+                "data": {
+                    "workload": "deployment/api",
+                    "namespace": "prod",
+                    "verdict": "failed",
+                    "exit_code": 1,
+                    "summary": "New pods are failing: CrashLoopBackOff",
+                    "revision": {"from": 1, "to": 2},
+                    "images": {"from": ["api:1"], "to": ["api:2"]},
+                    "replicas": {"desired": 3, "updated": 1, "ready": 3, "available": 3},
+                    "duration_secs": 12,
+                    "findings": [{
+                        "severity": "critical",
+                        "pod": "api-2-x",
+                        "container": "app",
+                        "reason": "CrashLoopBackOff",
+                        "cause": "exit 1",
+                        "next_command": "kubectl logs api-2-x -n prod --previous"
+                    }],
+                    "new_warning_events": []
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn verify_verdict_block_lists_findings_with_next_commands() {
+        let text = format_verify_report(&report());
+        assert!(text.contains("FAILED: deployment/api in namespace prod"), "{text}");
+        assert!(text.contains("Revision:  1 -> 2"), "{text}");
+        assert!(text.contains("api:1 -> api:2"), "{text}");
+        assert!(text.contains("[critical] api-2-x/app: CrashLoopBackOff"), "{text}");
+        assert!(text.contains("Next: kubectl logs api-2-x -n prod --previous"), "{text}");
+    }
 }
