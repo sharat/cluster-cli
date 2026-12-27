@@ -5,3 +5,4 @@ mod health_tests;
 mod models_tests;
 mod rightsizing_tests;
 mod timeline_tests;
+mod verify_tests;

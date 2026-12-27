@@ -64,14 +64,14 @@ TOOL_COUNT=$(echo "$LINE2" | jq -r '.result.tools | length')
 echo "✓ Tools list response valid: $TOOL_COUNT tools"
 
 # Verify expected tools exist
-EXPECTED_TOOLS=(get_cluster_health list_incidents list_pods describe_pod explain_pod get_logs list_nodes list_contexts)
+EXPECTED_TOOLS=(get_cluster_health list_incidents list_pods describe_pod explain_pod get_logs list_nodes list_contexts verify_rollout)
 for tool in "${EXPECTED_TOOLS[@]}"; do
     if ! echo "$LINE2" | jq -e ".result.tools[] | select(.name == \"$tool\")" > /dev/null 2>&1; then
         echo "Error: Expected tool '$tool' not found"
         exit 1
     fi
 done
-echo "✓ All 8 expected tools present: ${EXPECTED_TOOLS[*]}"
+echo "✓ All 9 expected tools present: ${EXPECTED_TOOLS[*]}"
 echo
 
 echo "Test 3: Validate tools/call response (list_contexts)"
@@ -103,5 +103,5 @@ echo "==> All MCP smoke tests passed ✓"
 echo "The MCP server correctly:"
 echo "  - Starts and responds to stdio requests"
 echo "  - Implements JSON-RPC 2.0 protocol"
-echo "  - Exposes all 8 expected tools"
+echo "  - Exposes all 9 expected tools"
 echo "  - Handles tool calls gracefully (even without cluster)"
