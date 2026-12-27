@@ -228,9 +228,11 @@ Fetch recent logs from a pod container.
 
 **Parameters**:
 - `pod_name` (string, **required**): Name of the pod
-- `namespace` (string, optional): Kubernetes namespace
+- `namespace` (string, optional): Kubernetes namespace (defaults to the configured namespace, or `default` if unset)
 - `container` (string, optional): Container name (required for multi-container pods, including pods with native sidecars)
-- `tail` (integer, optional): Number of lines to fetch from the end (default: 100; the input schema advertises a maximum of 10000)
+- `tail` (integer, optional): Number of lines to fetch from the end (1–10,000; default: 100)
+
+Use a pod name, not a resource path or selector. Pod names must be lowercase DNS subdomains (up to 253 bytes); namespace and container names must be lowercase DNS labels (up to 63 bytes). The server rejects log output above 256 KiB rather than returning partial logs. Reduce `tail` if the output is too large.
 
 **Returns**:
 ```json
@@ -459,6 +461,10 @@ Then specify which server to use:
 - "@cluster-dev list all pods"
 
 ## Security Considerations
+
+### Request and response limits
+
+The server accepts up to 64 KiB per JSON-RPC request and 4 MiB per encoded response, excluding the newline. Oversized messages return errors instead of partial results. `get_logs` also limits kubectl stdout to 256 KiB and stderr to 16 KiB.
 
 ### Read-Only Access
 

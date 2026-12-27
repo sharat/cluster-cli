@@ -9,6 +9,7 @@ pub mod prometheus;
 pub mod rightsizing;
 pub mod store;
 pub mod timeline;
+pub mod timestamp;
 pub mod usage;
 pub mod watch;
 
