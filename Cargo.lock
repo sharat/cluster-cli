@@ -1041,7 +1041,6 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.0",
  "tokio",
  "toml 1.1.8+spec-1.1.0",
  "tracing",
