@@ -9,10 +9,18 @@ use crate::data::diagnosis::diagnose_pod;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
 use crate::data::models::{ClusterSignals, ClusterSnapshot};
+use crate::data::verify::{self, FailOn, VerifyOptions, WorkloadRef};
 use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
 };
+
+/// `verify_rollout` blocks the (sequential) server while it polls, so its
+/// durations are capped far below the CLI defaults.
+const MCP_VERIFY_TIMEOUT_SECS: u64 = 60;
+const MCP_VERIFY_MAX_TIMEOUT_SECS: u64 = 120;
+const MCP_VERIFY_SETTLE_SECS: u64 = 15;
+const MCP_VERIFY_MAX_SETTLE_SECS: u64 = 30;
 
 const MCP_SERVER_NAME: &str = "cluster-cli";
 const MCP_SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -84,10 +92,20 @@ fn log_tail(arguments: &Value) -> Result<u64> {
 #[derive(Debug, Serialize, Deserialize)]
 struct JsonRpcRequest {
     jsonrpc: String,
+    /// `None` only when the member is absent (a notification); an explicit
+    /// `null` is still a request.
+    #[serde(default, deserialize_with = "present")]
     id: Option<Value>,
     method: String,
     params: Option<Value>,
 }
+
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
+}
+
+/// JSON-RPC "Method not found".
+const METHOD_NOT_FOUND: i32 = -32601;
 
 #[derive(Debug, Serialize)]
 struct JsonRpcResponse {
@@ -154,6 +172,23 @@ impl ClusterMcpServer {
             resource_problems: vec![],
             metrics_sampled: true,
         })
+    }
+
+    async fn verify_rollout(&self, arguments: &Value) -> Result<verify::VerifyReport> {
+        let namespace = optional_string(arguments, "namespace")?;
+        if let Some(namespace) = namespace {
+            collector::validate_namespace(namespace)?;
+        }
+        let context = optional_string(arguments, "context")?;
+        let request = verify_arguments(arguments)?;
+        let run = async {
+            let namespace = crate::headless::verify_namespace(namespace, &self.config).await?;
+            verify::verify(VerifyOptions { namespace, ..request }, |_, _| {}).await
+        };
+        match context {
+            Some(context) => collector::with_context(context.to_string(), run).await,
+            None => run.await,
+        }
     }
 
     fn handle_initialize(&self) -> Value {
@@ -258,6 +293,23 @@ impl ClusterMcpServer {
                         "properties": {
                             "verbose": {"type": "boolean", "description": "Include detailed node conditions", "default": false}
                         }
+                    }
+                },
+                {
+                    "name": "verify_rollout",
+                    "description": "Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy (read-only). Waits for the rollout to complete and watches the new pods, so the call blocks for up to timeout_seconds + settle_seconds (at most 150s). Verdict is healthy, failed, or timeout (still progressing: call again).",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["deployment", "statefulset", "daemonset"]},
+                            "name": {"type": "string", "description": "Workload name"},
+                            "namespace": {"type": "string", "description": "Kubernetes namespace (defaults to the configured or context namespace)"},
+                            "context": {"type": "string", "description": "kubectl context"},
+                            "timeout_seconds": {"type": "integer", "default": MCP_VERIFY_TIMEOUT_SECS, "minimum": 0, "maximum": MCP_VERIFY_MAX_TIMEOUT_SECS},
+                            "settle_seconds": {"type": "integer", "default": MCP_VERIFY_SETTLE_SECS, "minimum": 0, "maximum": MCP_VERIFY_MAX_SETTLE_SECS},
+                            "fail_on": {"type": "string", "enum": ["critical", "warning"], "default": "critical"}
+                        },
+                        "required": ["kind", "name"]
                     }
                 },
                 {
@@ -417,6 +469,11 @@ impl ClusterMcpServer {
                 tool_text(&JsonOutput::new(output))
             }
 
+            "verify_rollout" => {
+                let report = self.verify_rollout(arguments).await?;
+                tool_text(&JsonOutput::new(report))
+            }
+
             "list_contexts" => {
                 if let Some(namespace) = requested_namespace {
                     collector::validate_namespace(namespace)?;
@@ -439,30 +496,59 @@ impl ClusterMcpServer {
         }
     }
 
-    async fn handle_request(&self, req: JsonRpcRequest) -> JsonRpcResponse {
-        let id = req.id;
+    /// The response to `req`, or `None` for a notification (a message without
+    /// an `id`, such as `notifications/initialized`), which must not be
+    /// answered. Every method served here only reads, so a notification has
+    /// nothing to do either.
+    async fn handle_request(&self, req: JsonRpcRequest) -> Option<JsonRpcResponse> {
+        let id = Some(req.id?);
+        let failure = |code, message: String| Some(JsonRpcError { code, message });
 
-        let result = match req.method.as_str() {
-            "initialize" => Ok(self.handle_initialize()),
-            "tools/list" => Ok(self.handle_list_tools()),
+        let (result, error) = match req.method.as_str() {
+            "initialize" => (Some(self.handle_initialize()), None),
+            "ping" => (Some(json!({})), None),
+            "tools/list" => (Some(self.handle_list_tools()), None),
             "tools/call" => {
                 let params = req.params.unwrap_or(Value::Null);
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
                 let empty = json!({});
                 let arguments = params.get("arguments").unwrap_or(&empty);
 
-                self.handle_call_tool(name, arguments).await
+                match self.handle_call_tool(name, arguments).await {
+                    Ok(result) => (Some(result), None),
+                    Err(err) => (None, failure(-32000, err.to_string())),
+                }
             }
-            _ => Err(anyhow::anyhow!("Unknown method: {}", req.method)),
+            method => (None, failure(METHOD_NOT_FOUND, format!("Method not found: {method}"))),
         };
 
-        match result {
-            Ok(res) => {
-                JsonRpcResponse { jsonrpc: "2.0".to_string(), id, result: Some(res), error: None }
-            }
-            Err(err) => JsonRpcResponse::error(id, -32000, err.to_string()),
-        }
+        Some(JsonRpcResponse { jsonrpc: "2.0".to_string(), id, result, error })
     }
+}
+
+/// The `verify_rollout` arguments with durations capped; `namespace` is left
+/// for the caller to resolve.
+fn verify_arguments(arguments: &Value) -> Result<VerifyOptions> {
+    let text = |key: &str| arguments.get(key).and_then(Value::as_str);
+    let seconds = |key: &str, default: u64, max: u64| {
+        let value = arguments.get(key).and_then(Value::as_u64).unwrap_or(default);
+        std::time::Duration::from_secs(value.min(max))
+    };
+    let (Some(kind), Some(name)) = (text("kind"), text("name")) else {
+        anyhow::bail!("kind and name are required");
+    };
+    let fail_on = match text("fail_on") {
+        None | Some("critical") => FailOn::Critical,
+        Some("warning") => FailOn::Warning,
+        Some(other) => anyhow::bail!("fail_on must be critical or warning, got '{other}'"),
+    };
+    Ok(VerifyOptions {
+        target: WorkloadRef::new(kind, name).map_err(anyhow::Error::msg)?,
+        namespace: String::new(),
+        timeout: seconds("timeout_seconds", MCP_VERIFY_TIMEOUT_SECS, MCP_VERIFY_MAX_TIMEOUT_SECS),
+        settle: seconds("settle_seconds", MCP_VERIFY_SETTLE_SECS, MCP_VERIFY_MAX_SETTLE_SECS),
+        fail_on,
+    })
 }
 
 enum RequestLine {
@@ -546,7 +632,10 @@ async fn serve(
             ),
             RequestLine::Ready if line.iter().all(u8::is_ascii_whitespace) => continue,
             RequestLine::Ready => match serde_json::from_slice(&line) {
-                Ok(request) => server.handle_request(request).await,
+                Ok(request) => match server.handle_request(request).await {
+                    Some(response) => response,
+                    None => continue,
+                },
                 Err(_) => JsonRpcResponse::error(None, -32700, "Invalid JSON-RPC request"),
             },
         };

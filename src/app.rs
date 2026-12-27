@@ -1023,6 +1023,7 @@ mod tests {
             ],
             vec![
                 ClusterEvent {
+                    namespace: "default".to_string(),
                     kind: "Pod".to_string(),
                     name: "api".to_string(),
                     reason: "CrashLoopBackOff".to_string(),
@@ -1032,6 +1033,7 @@ mod tests {
                     timestamp: "2026-03-09T10:00:00Z".to_string(),
                 },
                 ClusterEvent {
+                    namespace: "default".to_string(),
                     kind: "Pod".to_string(),
                     name: "worker".to_string(),
                     reason: "FailedScheduling".to_string(),
@@ -1041,6 +1043,7 @@ mod tests {
                     timestamp: "2026-03-09T11:00:00Z".to_string(),
                 },
                 ClusterEvent {
+                    namespace: "default".to_string(),
                     kind: "Deployment".to_string(),
                     name: "worker".to_string(),
                     reason: "Progressing".to_string(),
@@ -1050,6 +1053,7 @@ mod tests {
                     timestamp: "2026-03-09T12:00:00Z".to_string(),
                 },
                 ClusterEvent {
+                    namespace: "default".to_string(),
                     kind: "Pod".to_string(),
                     name: "batch".to_string(),
                     reason: "OOMKilled".to_string(),
@@ -1133,6 +1137,7 @@ mod tests {
             ],
             events: vec![
                 ClusterEvent {
+                    namespace: "default".to_string(),
                     kind: "Pod".to_string(),
                     name: "api".to_string(),
                     reason: "Started".to_string(),
@@ -1142,6 +1147,7 @@ mod tests {
                     timestamp: "2026-03-09T10:00:00Z".to_string(),
                 },
                 ClusterEvent {
+                    namespace: "default".to_string(),
                     kind: "Pod".to_string(),
                     name: "worker".to_string(),
                     reason: "FailedScheduling".to_string(),

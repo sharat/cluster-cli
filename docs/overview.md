@@ -65,6 +65,11 @@ cluster-cli is a fast, interactive terminal UI (TUI) for monitoring Kubernetes c
 
 See the [UI Guide](ui.md) for every view and key binding.
 
+### Deploy Verification
+- `cluster verify deploy/api` is a read-only CI/CD gate: rollout completion, new-pod health over a settle window, and new Warning events
+- Exit codes for pipelines and `--json` output; also the MCP `verify_rollout` tool
+- See [Headless Mode](headless.md#cluster-verify)
+
 ## Design Principles
 
 ### Read-Only by Design

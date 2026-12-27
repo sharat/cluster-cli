@@ -147,7 +147,49 @@ fn select_theme(config: &Config, no_color: bool) -> (themes::ThemeState, Option<
 #[tokio::main]
 async fn main() -> Result<()> {
     use clap::Parser;
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|err| {
+        if err.use_stderr() && cli::is_verify_invocation(std::env::args_os()) {
+            let _ = err.print();
+            std::process::exit(data::verify::EXIT_ERROR.into());
+        }
+        err.exit()
+    });
+
+    // `verify` is a pipeline gate: its exit code is the answer, so nothing may
+    // return success (or "failed") on its behalf.
+    if let Some(Commands::Verify {
+        ref workload,
+        timeout,
+        settle,
+        fail_on,
+        json,
+        ref kubectl_opts,
+    }) = cli.command
+    {
+        let result =
+            if cli.upgrade || cli.check_update || cli.info || cli.record_install_method.is_some() {
+                Err(anyhow::anyhow!("verify cannot be combined with update or info flags"))
+            } else {
+                match Config::load(cli.config) {
+                    Ok(config) => {
+                        let request = headless::VerifyRequest {
+                            target: workload.clone(),
+                            timeout,
+                            settle,
+                            fail_on,
+                            json,
+                        };
+                        headless::handle_verify(kubectl_opts, &config, request).await
+                    }
+                    Err(err) => Err(err),
+                }
+            };
+        let code = result.unwrap_or_else(|err| {
+            eprintln!("error: {err:#}");
+            data::verify::EXIT_ERROR
+        });
+        std::process::exit(code.into());
+    }
 
     // Handle non-TUI commands first
     if cli.upgrade || cli.check_update || cli.info || cli.record_install_method.is_some() {
@@ -189,6 +231,7 @@ async fn main() -> Result<()> {
                 .await;
             }
             Commands::Theme { .. } => unreachable!("handled above"),
+            Commands::Verify { .. } => unreachable!("handled above"),
             Commands::Mcp => {
                 return mcp::run_mcp_server(config).await;
             }
