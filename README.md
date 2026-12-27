@@ -24,7 +24,7 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Pod Insights**: Track pod status, resource consumption, restarts, and age
 - **Workload Popup**: Inspect controllers, batch workloads, autoscaling, disruption budgets, networking, and storage with `w`
 - **Pod History**: Visual CPU and memory sparklines in pod detail view
-- **Right-sizing**: Compare each workload's CPU and memory requests with its actual usage, flag over- and under-provisioned workloads, and suggest requests (`u` from the dashboard)
+- **Right-sizing**: Compare each workload's CPU and memory requests with its actual usage, flag over- and under-provisioned workloads, and suggest requests (`u` from the dashboard, or `cluster rightsizing` headlessly, optionally over a Prometheus window)
 - **Memory Usage Bars**: Horizontal bar graphs with percentage and absolute values
 - **Incident Queue**: Monitor ranked warning and failure signals built from nodes, pods, events, and cluster-wide checks
 - **Live Updates**: Pod, node, and event changes stream in between refreshes via read-only `kubectl get --watch`
@@ -178,6 +178,10 @@ cluster nodes --json --verbose  # Include full condition details
 # Stream logs from a pod
 cluster logs <pod-name> --tail 100
 cluster logs <pod-name> -c <container> --follow
+
+# Requests vs. usage, with suggested requests
+cluster rightsizing --json
+cluster rightsizing --prometheus-url http://127.0.0.1:9090 --window 7d  # p95 from Prometheus
 ```
 
 All JSON responses include a `version` field with the schema version (`1.0.0`). The schema is documented in `src/json_output.rs`.
@@ -200,6 +204,7 @@ The server exposes read-only tools over stdio:
 - **get_logs** - Fetch pod logs
 - **list_nodes** - Node metrics and conditions
 - **list_contexts** - Available kubectl contexts
+- **get_rightsizing** - Requests vs. usage per workload, with suggested requests
 
 #### Cursor Configuration
 
@@ -433,6 +438,7 @@ Press `u` on the dashboard to compare what each workload requests with what it u
 - Suggested per-pod requests are current usage plus 30% headroom, and the summary shows the CPU and memory that following them would free
 - A suggestion never exceeds the container limits; one capped at the limit is marked `*`, since usage pinned at a limit means the limit needs raising too
 - Needs metrics-server in the cluster; without it the view explains that usage is unavailable
+- `cluster rightsizing` and the MCP tool can instead use p95 over a window from [Prometheus](docs/configuration.md#prometheus), falling back to `kubectl top` with the reason
 
 ### Pod Diagnosis
 

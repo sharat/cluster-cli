@@ -293,6 +293,10 @@ jobs:
               console.log('Created new comment');
             }
       
+      # Deploys Prometheus after the screenshots, so it cannot change them.
+      - name: Test right-sizing with Prometheus
+        run: ./examples/e2e/test-prometheus.sh ./target/release/cluster
+
       - name: Collect cluster state for debugging
         if: failure()
         run: |

@@ -41,6 +41,66 @@ node_pool_filter = "nodepool1"
 | `refresh_interval_secs` | integer | `60` | Refresh interval (1-86400 seconds) |
 | `node_pool_filter` | string | unset | Node pool label filter (TUI only) |
 
+### Prometheus
+
+Right-sizing can read usage from a Prometheus-compatible API instead of a `kubectl top` sample. It is used by [`cluster rightsizing`](headless.md#cluster-rightsizing) and the [`get_rightsizing`](mcp.md#get_rightsizing) MCP tool; the TUI still uses the peak seen this session.
+
+```toml
+[prometheus]
+url = "https://prometheus.example.com"   # required to enable
+token_env = "PROM_TOKEN"                 # NAME of the variable holding a bearer token
+# ca_file = "/etc/ssl/private-ca.pem"
+timeout_secs = 10
+window = "7d"
+percentile = 0.95
+# allow_insecure_http = false
+
+# Only for setups that relabel the cAdvisor metrics
+# [prometheus.job_labels]
+# namespace = "namespace"
+# pod = "pod"
+# container = "container"
+# job = "kubelet"                        # read only this scrape job
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `url` | string | unset | Base URL, may include a path prefix |
+| `token_env` | string | unset | Environment variable holding a bearer token. If set but the variable is empty, Prometheus is not queried |
+| `ca_file` | path | unset | PEM bundle of extra CA certificates |
+| `timeout_secs` | integer | `10` | Timeout of each request (1-300) |
+| `window` | string | `"7d"` | Lookback, a Prometheus duration of at least `1m` |
+| `percentile` | float | `0.95` | Above 0 and at most 1 |
+| `allow_insecure_http` | boolean | `false` | Permit `http://` to a host other than this machine |
+| `job_labels` | table | cAdvisor names | Label names, and optionally a `job` filter |
+
+The URL comes from `--prometheus-url`, then `CLUSTER_PROMETHEUS_URL`, then `[prometheus].url`. `--window` and `--percentile` override the config file. The MCP tool takes no URL argument, so a client cannot redirect your token.
+
+An invalid URL, window, percentile or label name is an error. A server that cannot be used (unreachable, rejects the token, has no cAdvisor samples) makes right-sizing fall back to `kubectl top` and say why.
+
+#### Security
+
+- Only HTTP GETs to `/api/v1/query`, `/api/v1/query_range` and `/api/v1/status/buildinfo` under the configured URL. Redirects are not followed.
+- `https` is required unless the host is `localhost`, `127.0.0.1` or `::1`, or `allow_insecure_http = true`. With that option a token travels in clear text.
+- The token is read from the environment, never from the config file, and is redacted from errors. Credentials in the URL are rejected.
+- kubeconfig credentials are never sent to Prometheus, and cluster-cli does not reach Prometheus through the Kubernetes API server (`kubectl --raw` stays blocked).
+- Prometheus is not limited by your Kubernetes RBAC: what it returns depends on its own access control.
+- Standard proxy variables (`HTTPS_PROXY`, `NO_PROXY`) apply to remote hosts; loopback requests are never proxied.
+
+#### Reaching an in-cluster Prometheus
+
+Expose it yourself, outside cluster-cli, through an authenticated TLS ingress or a port-forward. Service names and ports depend on how it was installed:
+
+```bash
+kubectl port-forward -n monitoring svc/prometheus-server 9090:80
+# in another terminal
+cluster rightsizing -n production --prometheus-url http://127.0.0.1:9090
+```
+
+#### What it needs
+
+The cAdvisor metrics `container_cpu_usage_seconds_total` and `container_memory_working_set_bytes`, labelled by namespace, pod and container, scraped at least every 2.5 minutes. Long windows over large namespaces can exceed the server's query limits or `timeout_secs`; narrow the window or raise the timeout.
+
 ### Namespace Resolution
 
 The TUI picks the namespace in this order:
@@ -154,9 +214,13 @@ Set [`NO_COLOR`](https://no-color.org) to any non-empty value to draw the interf
 NO_COLOR=1 cluster
 ```
 
-### No Other Environment Variables
+### Prometheus
 
-cluster-cli does not read any other environment variables. It relies on:
+`CLUSTER_PROMETHEUS_URL` sets the [Prometheus](#prometheus) URL for right-sizing, overriding the config file. The variable named by `[prometheus].token_env` is read for the bearer token.
+
+### Other Environment Variables
+
+Apart from the above and the standard proxy variables used for HTTP requests, cluster-cli relies on:
 - kubectl configuration (via `~/.kube/config` or `KUBECONFIG`)
 - Its own config file
 - Command-line arguments

@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optional Prometheus backend for right-sizing (`[prometheus]`, `--prometheus-url` or `CLUSTER_PROMETHEUS_URL`): compare requests with a usage percentile over a window (p95 over 7 days by default), falling back to `kubectl top` with the reason when Prometheus is not configured or not reachable
+- `cluster rightsizing` command (text or `--json`) and `get_rightsizing` MCP tool
 - Experimental GPUI desktop app (`just desktop`) that watches every kubeconfig context at once, with a fleet overview, cluster detail, pod detail with live logs, namespace picker, and desktop notifications for new incidents and grade drops; supports an all-namespaces view and large fleets
 - Stream pod, node, and event changes between refreshes with read-only `kubectl get --watch`, so crash loops and new pods appear within a second instead of at the next refresh; disable with `--no-watch` or `watch = false`
 - Add cluster-wide health checks to the incident queue and score: unavailable APIServices, failed PersistentVolumes, namespaces stuck terminating, and admission webhooks that cannot be reached

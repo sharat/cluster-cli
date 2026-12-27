@@ -44,6 +44,8 @@ The app only allows read-only `kubectl` commands:
 
 The app does not apply, patch, delete, or persist cluster changes.
 
+With a Prometheus URL configured, right-sizing also sends HTTP GETs to that server's query and buildinfo endpoints (https, or plain http to the local machine only unless allowed). No kubeconfig credentials are sent there.
+
 ## Cluster and Context
 
 ### Namespace handling
@@ -448,6 +450,13 @@ It also derives additional signals from pod and node payloads, such as:
 - Incident buckets
 - Namespace resource totals
 - Probe failure counters inferred from events
+
+## Headless Right-sizing
+
+- `cluster rightsizing [--json]` and the `get_rightsizing` MCP tool compare workload requests with usage and suggest requests
+- Usage is a percentile over a window from Prometheus when configured (`[prometheus]`, `--prometheus-url`, `CLUSTER_PROMETHEUS_URL`), with the window maximum alongside
+- Falls back to one `kubectl top` sample, stating why
+- Replaced pods of a Deployment or DaemonSet count towards it, matched by name
 
 ## Runtime Behavior
 
