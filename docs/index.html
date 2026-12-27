@@ -25,790 +25,637 @@
     <!-- Favicon (inline SVG) -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>⎈</text></svg>">
 
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f5f6f8">
+    <!-- Set the saved color mode before first paint so the wrong theme never flashes -->
+    <script>
+        (function () {
+            var d = document.documentElement;
+            d.classList.add('js');
+            try {
+                var mode = localStorage.getItem('cluster-theme');
+                if (mode === 'light' || mode === 'dark') d.setAttribute('data-theme', mode);
+            } catch (e) { /* storage blocked: follow the system setting */ }
+        })();
+    </script>
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
+        /* Graphite design system: see .agents/skills/update-docs/landing-page-template.md */
         :root {
-            /* Light mode (default) */
-            --gradient-start: #3730a3; /* indigo-800 */
-            --gradient-end: #0f766e; /* teal-700 */
-            --bg-primary: #ffffff;
-            --bg-secondary: #f8fafc; /* slate-50 */
-            --bg-tertiary: #f1f5f9; /* slate-100 */
-            --text-primary: #0f172a; /* slate-900 */
-            --text-secondary: #475569; /* slate-600 */
-            --text-muted: #64748b; /* slate-500 */
-            --border: #e2e8f0; /* slate-200 */
-            --accent: #0f766e; /* teal-700 */
-            --accent-light: #14b8a6; /* teal-500 */
-            --code-bg: #1e293b; /* slate-800 */
-            --code-text: #f1f5f9; /* slate-100 */
-            --shadow: rgba(0, 0, 0, 0.1);
+            color-scheme: light;
+            --bg: #f5f6f8;
+            --surface: #ffffff;
+            --surface-2: #eaecf0;
+            --text: #14171b;
+            --text-2: #3c434c;
+            --text-muted: #565e68;
+            --line: #d6dae0;
+            --line-strong: #78818c;
+            --accent: #006a75;
+            --accent-hover: #00535c;
+            --on-accent: #ffffff;
+            --crit: #b01e2b;
+            --warn: #855000;
+            --ok: #16683a;
+            --code-bg: #171a1f;
+            --code-text: #e6e9ed;
+            --code-muted: #a0a8b3;
+            --code-line: #68727e;
+            --code-accent: #58d5de;
+            --code-ok: #6fdc9d;
+            --code-warn: #f2bd5c;
+            --shadow: rgba(20, 23, 27, 0.12);
+            --spring: cubic-bezier(0.22, 1.4, 0.36, 1);
+            --spring-soft: cubic-bezier(0.22, 1, 0.36, 1);
+            --sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --mono: 'Geist Mono', ui-monospace, 'Monaco', 'Courier New', monospace;
         }
-
         @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) {
+                color-scheme: dark;
+                --bg: #0e1013;
+                --surface: #15181c;
+                --surface-2: #1e2228;
+                --text: #eef0f3;
+                --text-2: #c2c8d0;
+                --text-muted: #969ea9;
+                --line: #2b3138;
+                --line-strong: #6a737f;
+                --accent: #45ced8;
+                --accent-hover: #79e0e7;
+                --on-accent: #04171a;
+                --crit: #ff7d83;
+                --warn: #efb24c;
+                --ok: #5ccf8e;
+                --code-bg: #090b0d;
+                --code-text: #e2e6ea;
+                --code-muted: #949da8;
+                --code-line: #5f6975;
+                --code-accent: #58d5de;
+                --code-ok: #6fdc9d;
+                --code-warn: #f2bd5c;
+                --shadow: rgba(0, 0, 0, 0.45);
+            }
+        }
+        :root[data-theme="dark"] {
+            color-scheme: dark;
+            --bg: #0e1013;
+            --surface: #15181c;
+            --surface-2: #1e2228;
+            --text: #eef0f3;
+            --text-2: #c2c8d0;
+            --text-muted: #969ea9;
+            --line: #2b3138;
+            --line-strong: #6a737f;
+            --accent: #45ced8;
+            --accent-hover: #79e0e7;
+            --on-accent: #04171a;
+            --crit: #ff7d83;
+            --warn: #efb24c;
+            --ok: #5ccf8e;
+            --code-bg: #090b0d;
+            --code-text: #e2e6ea;
+            --code-muted: #949da8;
+            --code-line: #5f6975;
+            --code-accent: #58d5de;
+            --code-ok: #6fdc9d;
+            --code-warn: #f2bd5c;
+            --shadow: rgba(0, 0, 0, 0.45);
+        }
+        @supports (transition-timing-function: linear(0, 1)) {
             :root {
-                --bg-primary: #0f172a; /* slate-900 */
-                --bg-secondary: #1e293b; /* slate-800 */
-                --bg-tertiary: #334155; /* slate-700 */
-                --text-primary: #f1f5f9; /* slate-100 */
-                --text-secondary: #cbd5e1; /* slate-300 */
-                --text-muted: #94a3b8; /* slate-400 */
-                --border: #334155; /* slate-700 */
-                --code-bg: #0f172a; /* slate-900 */
-                --code-text: #e2e8f0; /* slate-200 */
-                --shadow: rgba(0, 0, 0, 0.3);
-                --accent: #2dd4bf; /* teal-400, 4.5:1+ on dark surfaces */
+                --spring: linear(0, 0.066, 0.226, 0.43, 0.638, 0.825, 0.973, 1.076, 1.137, 1.162, 1.158, 1.136, 1.105, 1.07, 1.038, 1.012, 0.992, 0.98, 0.974, 0.974, 0.976, 0.981, 0.987, 0.992, 0.997, 1, 1.003, 1.004, 1.004, 1.004, 1.003, 1.002, 1);
+                --spring-soft: linear(0, 0.044, 0.148, 0.279, 0.415, 0.544, 0.657, 0.753, 0.83, 0.889, 0.934, 0.966, 0.988, 1.002, 1.01, 1.014, 1.015, 1.015, 1.013, 1.011, 1.009, 1.007, 1.005, 1.004, 1);
             }
         }
 
-        body {
-            font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            color: var(--text-primary);
-            background: var(--bg-primary);
-            line-height: 1.6;
-        }
-
-        code, pre, .terminal {
-            font-family: 'Geist Mono', 'Monaco', 'Courier New', monospace;
-        }
-
-        /* Let long inline paths wrap on narrow screens */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+        body { font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.6; }
+        code, pre, kbd { font-family: var(--mono); }
         :not(pre) > code {
-            overflow-wrap: anywhere;
+            font-size: 0.9em; overflow-wrap: anywhere;
+            background: var(--surface-2); border-radius: 4px; padding: 0.05em 0.3em;
         }
-
-        /* Smooth scrolling */
-        html {
-            scroll-behavior: smooth;
-            scroll-padding-top: 5rem; /* clear the sticky header for anchor links */
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            html {
-                scroll-behavior: auto;
-            }
-            * {
-                animation-duration: 0.01ms !important;
-                animation-iteration-count: 1 !important;
-                transition-duration: 0.01ms !important;
-            }
-        }
-
-        /* Header and Navigation */
-        header {
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            background: var(--bg-primary);
-            border-bottom: 1px solid var(--border);
-            box-shadow: 0 1px 3px var(--shadow);
-        }
-
-        nav {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 1rem 2rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 2rem;
-        }
-
-        .logo {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: var(--accent);
-            text-decoration: none;
-        }
-
-        .nav-links {
-            display: flex;
-            gap: 2rem;
-            list-style: none;
-        }
-
-        .nav-links a {
-            color: var(--text-secondary);
-            text-decoration: none;
-            font-weight: 500;
-            transition: color 0.2s;
-        }
-
-        .nav-links a:hover, .nav-links a:focus {
-            color: var(--accent);
-            outline: 2px solid var(--accent);
-            outline-offset: 4px;
-            border-radius: 4px;
-        }
-
-        /* Hero Section */
-        .hero {
-            background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-end) 100%);
-            color: white;
-            padding: 6rem 2rem;
-            text-align: center;
-        }
-
-        .hero h1 {
-            font-size: 3.5rem;
-            font-weight: 700;
-            margin-bottom: 1rem;
-            animation: fadeInUp 0.8s ease-out;
-        }
-
-        .hero p {
-            color: white;
-            font-size: 1.25rem;
-            margin-bottom: 2rem;
-            opacity: 0.95;
-            animation: fadeInUp 0.8s ease-out 0.2s both;
-        }
-
-        .install-command {
-            background: rgba(0, 0, 0, 0.3);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 8px;
-            padding: 1.5rem;
-            padding-right: 5.5rem; /* keep the command clear of the Copy button */
-            margin: 2rem auto;
-            max-width: 700px;
-            position: relative;
-            animation: fadeInUp 0.8s ease-out 0.4s both;
-        }
-
-        .install-command pre {
-            color: #e2e8f0;
-            font-size: 1rem;
-            overflow-x: auto;
-        }
-
-        .copy-button {
-            position: absolute;
-            top: 0.75rem;
-            right: 0.75rem;
-            background: rgba(255, 255, 255, 0.2);
-            border: none;
-            color: white;
-            padding: 0.5rem 1rem;
-            min-height: 2.5rem;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 0.875rem;
-            font-weight: 500;
-            transition: background 0.2s;
-        }
-
-        .copy-button:hover, .copy-button:focus {
-            background: rgba(255, 255, 255, 0.3);
-            outline: 2px solid white;
-        }
-
-        .copy-button.copied {
-            background: #047857; /* white text 5.5:1 */
-        }
-
-        .cta-buttons {
-            display: flex;
-            gap: 1rem;
-            justify-content: center;
-            margin-top: 2rem;
-            animation: fadeInUp 0.8s ease-out 0.6s both;
-        }
-
-        .btn {
-            display: inline-block;
-            padding: 0.75rem 2rem;
-            border-radius: 8px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.2s;
-        }
-
-        .btn-primary {
-            background: white;
-            color: var(--gradient-start);
-        }
-
-        .btn-primary:hover, .btn-primary:focus {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 16px var(--shadow);
-            outline: 2px solid white;
-            outline-offset: 2px;
-        }
-
-        .btn-secondary {
-            background: rgba(255, 255, 255, 0.2);
-            color: white;
-            border: 1px solid rgba(255, 255, 255, 0.3);
-        }
-
-        .btn-secondary:hover, .btn-secondary:focus {
-            background: rgba(255, 255, 255, 0.3);
-            outline: 2px solid white;
-            outline-offset: 2px;
-        }
-
-        /* Main Content */
-        main {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 4rem 2rem;
-        }
-
-        section {
-            margin-bottom: 6rem;
-            opacity: 0;
-            transform: translateY(20px);
-            animation: fadeInUp 0.6s ease-out forwards;
-        }
-
-        section:nth-child(1) { animation-delay: 0.1s; }
-        section:nth-child(2) { animation-delay: 0.2s; }
-        section:nth-child(3) { animation-delay: 0.3s; }
-        section:nth-child(4) { animation-delay: 0.4s; }
-        section:nth-child(5) { animation-delay: 0.5s; }
-
-        h2 {
-            font-size: 2.5rem;
-            margin-bottom: 1rem;
-            color: var(--text-primary);
-        }
-
-        h3 {
-            font-size: 1.5rem;
-            margin-top: 2rem;
-            margin-bottom: 0.5rem;
-            color: var(--accent);
-        }
-
-        p {
-            color: var(--text-secondary);
-            margin-bottom: 1rem;
-        }
-
-        /* Features Grid */
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 2rem;
-            margin-top: 2rem;
-        }
-
-        .feature-card {
-            background: var(--bg-secondary);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 2rem;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-
-        .feature-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 24px var(--shadow);
-        }
-
-        .feature-card h3 {
-            margin-top: 0;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .feature-icon {
-            font-size: 1.5rem;
-        }
-
-        /* Terminal Mock */
-        .terminal-container {
-            background: var(--code-bg);
-            border-radius: 12px;
-            padding: 1rem;
-            margin: 2rem 0;
-            box-shadow: 0 8px 24px var(--shadow);
-        }
-
-        .terminal-header {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            margin-bottom: 1rem;
-        }
-
-        .terminal-button {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-        }
-
-        .terminal-button.red { background: #ef4444; }
-        .terminal-button.yellow { background: #f59e0b; }
-        .terminal-button.green { background: #10b981; }
-
-        .terminal {
-            color: var(--code-text);
-            font-size: 0.9rem;
-            line-height: 1.5;
-            min-height: 150px;
-        }
-
-        .terminal-prompt {
-            color: #10b981;
-        }
-
-        .terminal-command {
-            color: #60a5fa;
-        }
-
-        .terminal-output {
-            color: #cbd5e1;
-        }
-
-        .terminal-cursor {
-            display: inline-block;
-            width: 8px;
-            height: 1.2em;
-            background: var(--code-text);
-            animation: blink 1s step-end infinite;
-        }
-
-        @keyframes blink {
-            50% { opacity: 0; }
-        }
-
-        /* Code Blocks */
-        .code-block {
-            background: var(--code-bg);
-            color: var(--code-text);
-            border-radius: 8px;
-            padding: 1.5rem;
-            margin: 1rem 0;
-            position: relative;
-            overflow-x: auto;
-        }
-
-        .code-block pre {
-            margin: 0;
-        }
-
-        /* Key Bindings Table */
-        .keybindings-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1rem;
-            margin-top: 2rem;
-        }
-
-        .keybinding {
-            background: var(--bg-secondary);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 1rem;
-        }
-
-        .key {
-            display: inline-block;
-            background: var(--bg-tertiary);
-            border: 1px solid var(--border);
-            border-radius: 4px;
-            padding: 0.25rem 0.5rem;
-            font-family: 'Geist Mono', monospace;
-            font-size: 0.875rem;
-            font-weight: 600;
-            margin-right: 0.5rem;
-        }
-
-        /* MCP Section (Last) */
-        .mcp-section {
-            background: var(--bg-secondary);
-            border: 2px solid var(--accent-light);
-            border-radius: 12px;
-            padding: 3rem;
-            margin-top: 4rem;
-        }
-
-        .mcp-section h2 {
-            color: var(--accent);
-        }
-
-        /* Footer */
-        footer {
-            background: var(--bg-secondary);
-            border-top: 1px solid var(--border);
-            padding: 2rem;
-            text-align: center;
-            color: var(--text-muted);
-        }
-
-        footer a, p a {
-            color: var(--accent);
-            text-decoration: underline;
-            text-underline-offset: 3px;
-        }
-
-        ul:not(.nav-links) {
-            padding-left: 1.5rem;
-            margin-bottom: 1rem;
-            color: var(--text-secondary);
-        }
-
-        .skip-link {
-            position: absolute;
-            left: 1rem;
-            top: -4rem;
-            z-index: 200;
-            background: var(--bg-primary);
-            color: var(--accent);
-            padding: 0.75rem 1rem;
-            border: 2px solid var(--accent);
-            border-radius: 4px;
-        }
-
-        .skip-link:focus {
-            top: 1rem;
-        }
-
-        .terminal-pause {
-            margin-left: auto;
-            background: transparent;
-            color: var(--code-text);
-            border: 1px solid var(--code-text);
-            border-radius: 4px;
-            padding: 0.25rem 0.75rem;
-            font-size: 0.875rem;
-            cursor: pointer;
-        }
-
-        .terminal-pause:focus-visible {
-            outline: 2px solid #ffffff;
-            outline-offset: 2px;
-        }
-
-        /* Animations */
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .hero h1 {
-                font-size: 2.5rem;
-            }
-            .hero p {
-                font-size: 1.1rem;
-            }
-            .nav-links {
-                flex-direction: column;
-                gap: 1rem;
-            }
-            nav {
-                flex-direction: column;
-            }
-            .cta-buttons {
-                flex-direction: column;
-            }
-        }
-
-        /* Accessibility */
+        a { color: var(--accent); text-underline-offset: 3px; }
+        a:hover { color: var(--accent-hover); }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        main:focus { outline: none; }
+        .on-code :focus-visible { outline-color: var(--code-accent); outline-offset: -3px; }
+        [hidden] { display: none !important; }
         .sr-only {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            padding: 0;
-            margin: -1px;
-            overflow: hidden;
-            clip: rect(0, 0, 0, 0);
-            white-space: nowrap;
-            border-width: 0;
+            position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+            clip: rect(0, 0, 0, 0); white-space: nowrap;
+        }
+        .skip-link {
+            position: absolute; left: 1rem; top: -5rem; z-index: 200;
+            background: var(--surface); color: var(--accent);
+            border: 2px solid var(--accent); border-radius: 6px; padding: 0.6rem 1rem;
+        }
+        .skip-link:focus { top: 0.75rem; }
+        .wrap { max-width: 1160px; margin: 0 auto; padding-left: 1.5rem; padding-right: 1.5rem; }
+
+        /* Header */
+        header { position: sticky; top: 0; z-index: 100; background: var(--bg); border-bottom: 1px solid var(--line); }
+        nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1.5rem; padding-top: 0.6rem; padding-bottom: 0.6rem; }
+        .logo {
+            display: inline-flex; align-items: center; gap: 0.5rem;
+            font: 500 1rem var(--mono); color: var(--text); text-decoration: none;
+        }
+        .logo span { color: var(--accent); font-size: 1.35rem; line-height: 1; }
+        .nav-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; list-style: none; margin-left: auto; }
+        .nav-links a {
+            display: inline-block; padding: 0.25rem 0;
+            color: var(--text-2); text-decoration: none; font-size: 0.9rem; font-weight: 500;
+        }
+        .nav-links a:hover { color: var(--accent); }
+        .theme-toggle {
+            display: none; padding: 2px; gap: 2px;
+            background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 999px;
+        }
+        .js .theme-toggle { display: inline-flex; }
+        .theme-toggle button {
+            font: 500 0.75rem var(--mono); color: var(--text-2);
+            background: transparent; border: 0; border-radius: 999px;
+            min-height: 1.75rem; padding: 0.15rem 0.7rem; cursor: pointer;
+        }
+        .theme-toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+        /* Type */
+        h1, h2, h3 { line-height: 1.15; letter-spacing: -0.02em; }
+        h1 { font-size: clamp(2.4rem, 5.6vw, 3.9rem); font-weight: 700; letter-spacing: -0.04em; }
+        h2 { font-size: clamp(1.75rem, 3.6vw, 2.5rem); margin-bottom: 0.75rem; }
+        h3 { font-size: 1.05rem; letter-spacing: -0.01em; }
+        p { color: var(--text-2); margin-bottom: 1rem; }
+        .eyebrow {
+            font: 500 0.75rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+            color: var(--accent); margin-bottom: 0.75rem;
+        }
+        .lede { font-size: 1.125rem; max-width: 42rem; }
+        section { padding-top: 6rem; }
+        .sub { margin: 2.25rem 0 0.75rem; }
+
+        /* Hero */
+        .hero {
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 3rem; align-items: center; padding-top: 3.5rem;
+        }
+        .hero h1 { margin-bottom: 1.25rem; }
+        .hero h1 small {
+            display: block; font: 500 0.875rem var(--mono); letter-spacing: 0.02em;
+            color: var(--accent); margin-bottom: 1rem;
+        }
+        .cmd, .code-block {
+            position: relative; min-width: 0; background: var(--code-bg); color: var(--code-text);
+            border: 1px solid var(--line); border-radius: 10px;
+        }
+        .cmd { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 0.85rem 0.85rem 1rem; margin: 1.75rem 0 1.25rem; }
+        .cmd pre { flex: 1; min-width: 0; font-size: 0.8125rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: break-word; }
+        .code-block { margin: 0.75rem 0 1.25rem; }
+        .code-block pre { overflow-x: auto; padding: 3rem 1.25rem 1.1rem; font-size: 0.8125rem; line-height: 1.7; border-radius: 10px; }
+        .code-block .copy-button { position: absolute; top: 0.55rem; right: 0.55rem; }
+        .copy-button, .ctl {
+            flex: none; font: 500 0.75rem var(--mono); cursor: pointer;
+            min-height: 2rem; padding: 0.3rem 0.8rem; border-radius: 6px;
+            transition: transform 0.6s var(--spring);
+        }
+        .copy-button { background: var(--code-bg); color: var(--code-text); border: 1px solid var(--code-line); }
+        .copy-button.copied { color: var(--code-ok); border-color: var(--code-ok); }
+        .ctl { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); }
+        .copy-button:hover, .ctl:hover { transform: translateY(-2px); }
+        .copy-button:active, .ctl:active { transform: scale(0.94); transition-duration: 0.08s; }
+        html:not(.js) .copy-button, html:not(.js) .ctl { display: none; }
+        .cta { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+        .btn {
+            display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.6rem 1.4rem;
+            border-radius: 8px; border: 1px solid var(--line-strong);
+            font-weight: 600; text-decoration: none; color: var(--text); background: var(--surface);
+            transition: transform 0.7s var(--spring);
+        }
+        .btn:hover { color: var(--text); transform: translateY(-3px) scale(1.02); }
+        .btn:active { transform: scale(0.96); transition-duration: 0.08s; }
+        .btn-primary, .btn-primary:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+        /* Hero simulation */
+        .sim {
+            background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+            box-shadow: 0 24px 60px -30px var(--shadow); min-width: 0; overflow: hidden;
+        }
+        .sim-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+            padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line);
+            font: 500 0.75rem var(--mono); color: var(--text-muted);
+        }
+        .sim-bar span { margin-right: auto; }
+        .sim canvas { display: block; width: 100%; height: 340px; touch-action: pan-y; cursor: grab; }
+        .sim canvas.dragging { cursor: grabbing; }
+        .sim figcaption { padding: 0.7rem 0.9rem; border-top: 1px solid var(--line); font-size: 0.8125rem; line-height: 1.5; color: var(--text-muted); }
+        .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; font-family: var(--mono); margin-bottom: 0.35rem; }
+        .ok { color: var(--ok); } .warn { color: var(--warn); } .crit { color: var(--crit); }
+        #sim-status { display: block; font-family: var(--mono); color: var(--text-2); margin-top: 0.35rem; font-variant-numeric: tabular-nums; min-height: 3em; }
+
+        /* Cards */
+        .features-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin-top: 2rem; }
+        .feature-card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.4rem; }
+        .feature-card.wide { grid-column: 1 / -1; }
+        .feature-card h3 { margin: 0.9rem 0 0.4rem; }
+        .feature-card p { font-size: 0.925rem; margin: 0; }
+        .glyph {
+            display: inline-grid; place-items: center; min-width: 2.25rem; height: 2.25rem; padding: 0 0.4rem;
+            border: 1px solid var(--line); border-radius: 8px;
+            font: 500 0.8125rem var(--mono); color: var(--accent); background: var(--surface-2);
+        }
+        .badge {
+            position: absolute; top: 1.4rem; right: 1.4rem;
+            font: 500 0.6875rem var(--mono); text-transform: uppercase; letter-spacing: 0.1em;
+            color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0.1rem 0.55rem;
+        }
+        .swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin-top: 1rem; }
+        .swatches li {
+            display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.2rem 0.65rem 0.2rem 0.35rem;
+            border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+            font: 400 0.75rem var(--mono); color: var(--text-2);
+        }
+        .swatches i {
+            width: 0.95rem; height: 0.95rem; border-radius: 50%; border: 1px solid var(--line-strong);
+            background: linear-gradient(135deg, var(--b) 50%, var(--a) 50%);
         }
 
-        :focus-visible {
-            outline: 2px solid var(--accent);
-            outline-offset: 2px;
+        /* Terminal */
+        .terminal-container { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; margin-top: 1.5rem; overflow: hidden; }
+        .terminal-header { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--code-line); }
+        .terminal-header span { font: 500 0.75rem var(--mono); color: var(--code-muted); margin-right: auto; }
+        .terminal { padding: 1.1rem 1.25rem; min-height: 13rem; font: 400 0.8125rem/1.75 var(--mono); color: var(--code-text); white-space: pre-wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        .t-prompt { color: var(--code-accent); }
+        .t-ok { color: var(--code-ok); } .t-warn { color: var(--code-warn); } .t-dim { color: var(--code-muted); }
+        .cursor { display: inline-block; width: 0.55em; height: 1.1em; vertical-align: text-bottom; background: var(--code-text); animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* Two-column blocks */
+        .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 1.5rem; }
+        .cols > div { min-width: 0; }
+
+        /* Keys */
+        .keybindings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0 1.5rem; }
+        .keybinding { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
+        .keybinding dt { flex: 0 0 5.75rem; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+        .keybinding dd { font-size: 0.875rem; color: var(--text-2); }
+        kbd {
+            display: inline-block; min-width: 1.6rem; text-align: center; padding: 0.05rem 0.4rem;
+            font-size: 0.75rem; font-weight: 500; background: var(--surface);
+            border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px;
         }
+
+        /* Tables and lists */
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 0.75rem 0 1.25rem; font-variant-numeric: tabular-nums; }
+        caption { text-align: left; font: 500 0.75rem var(--mono); color: var(--text-muted); padding-bottom: 0.4rem; }
+        th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--line); }
+        th { font-weight: 600; }
+        td { color: var(--text-2); }
+        .tools { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0 1.5rem; }
+        .tools li { padding: 0.55rem 0; border-bottom: 1px solid var(--line); font-size: 0.875rem; color: var(--text-2); }
+        .tools strong { display: block; font: 500 0.875rem var(--mono); color: var(--text); }
+        .queries { padding-left: 1.25rem; color: var(--text-2); margin-bottom: 1.25rem; }
+
+        .mcp-section { margin-top: 6rem; padding: 2.5rem; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 16px; }
+
+        footer { margin-top: 6rem; border-top: 1px solid var(--line); padding: 2.5rem 0; font-size: 0.875rem; }
+        footer ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; list-style: none; }
+
+        /* Scroll reveal: transform and opacity only */
+        .js .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.5s ease-out var(--delay, 0s), transform 0.9s var(--spring-soft) var(--delay, 0s); }
+        .js .reveal.in { opacity: 1; transform: none; }
+        .js .feature-card.reveal.in { transition: opacity 0.5s ease-out var(--delay, 0s), transform 0.7s var(--spring) var(--delay, 0s); }
+        .js .feature-card.reveal.in:hover, .feature-card:hover { transform: translateY(-5px); }
+
+        @media (max-width: 900px) {
+            .hero { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 2.25rem; }
+        }
+        @media (max-width: 760px) {
+            html { scroll-padding-top: 1rem; }
+            header { position: static; }
+            .theme-toggle { margin-left: auto; }
+            .nav-links { order: 3; width: 100%; margin-left: 0; gap: 0 1rem; }
+            section { padding-top: 4rem; }
+            .mcp-section { margin-top: 4rem; padding: 1.25rem; }
+            .sim canvas { height: 300px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            *, *::before, *::after { animation: none !important; transition: none !important; }
+            .js .reveal { opacity: 1; transform: none; }
+            .btn:hover, .btn:active, .ctl:hover, .ctl:active, .copy-button:hover, .copy-button:active,
+            .feature-card:hover, .js .feature-card.reveal.in:hover { transform: none; }
+        }
+        @media print { .js .reveal { opacity: 1; transform: none; } }
     </style>
 </head>
 <body>
     <a href="#main" class="skip-link">Skip to main content</a>
     <header>
-        <nav aria-label="Main navigation">
-            <a href="#" class="logo">cluster-cli</a>
+        <nav class="wrap" aria-label="Main navigation">
+            <a href="#main" class="logo"><span aria-hidden="true">&#9096;</span>cluster-cli</a>
             <ul class="nav-links">
                 <li><a href="#features">Features</a></li>
                 <li><a href="#install">Install</a></li>
                 <li><a href="#keys">Keys</a></li>
                 <li><a href="#headless">Headless</a></li>
+                <li><a href="#cicd">CI/CD</a></li>
                 <li><a href="#mcp">AI Agents</a></li>
                 <li><a href="https://github.com/sharat/cluster-cli">GitHub</a></li>
             </ul>
+            <div class="theme-toggle" role="group" aria-label="Color theme">
+                <button type="button" data-mode="light" aria-pressed="false">Light</button>
+                <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
+                <button type="button" data-mode="system" aria-pressed="true">System</button>
+            </div>
         </nav>
     </header>
 
-    <main id="main">
-        <section class="hero">
-            <h1>cluster-cli</h1>
-            <p>A fast, interactive terminal UI for monitoring Kubernetes cluster health in real-time</p>
-            
-            <div class="install-command">
-                <pre id="install-cmd" tabindex="0">curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh | bash</pre>
-                <button class="copy-button" type="button" data-label="Copy install command">Copy</button>
+    <main id="main" class="wrap" tabindex="-1">
+        <div class="hero">
+            <div>
+                <h1><small>cluster-cli &middot; Kubernetes health in your terminal</small>Read your cluster at a glance.</h1>
+                <p class="lede">A fast, interactive terminal UI for monitoring Kubernetes cluster health in real-time. Read-only by design, built in Rust.</p>
+                <div class="cmd on-code">
+                    <pre id="install-cmd" tabindex="0" role="group" aria-label="Install command">curl -fsSL https://<wbr>raw.githubusercontent.com<wbr>/sharat/cluster-cli<wbr>/main/install.sh | bash</pre>
+                    <button class="copy-button" type="button" aria-label="Copy install command">Copy</button>
+                </div>
+                <div class="cta">
+                    <a href="https://github.com/sharat/cluster-cli/releases" class="btn btn-primary">Download</a>
+                    <a href="https://github.com/sharat/cluster-cli/blob/main/docs/overview.md" class="btn">Documentation</a>
+                </div>
             </div>
 
-            <div class="cta-buttons">
-                <a href="https://github.com/sharat/cluster-cli/releases" class="btn btn-primary">Download</a>
-                <a href="https://github.com/sharat/cluster-cli/blob/main/docs/overview.md" class="btn btn-secondary">Documentation</a>
-            </div>
-        </section>
+            <figure class="sim">
+                <div class="sim-bar">
+                    <span>simulation</span>
+                    <button type="button" class="ctl" id="sim-fail">Fail a pod</button>
+                    <button type="button" class="ctl" id="sim-pause" aria-pressed="false">Pause motion</button>
+                </div>
+                <canvas id="sim" role="img" aria-label="Illustration of a small Kubernetes cluster: three nodes with pods held to them by springs. Now and then a pod fails and is rescheduled to another node.">A cluster of three nodes and their pods.</canvas>
+                <figcaption>
+                    <ul class="legend">
+                        <li><b class="ok" aria-hidden="true">&#10003;</b> healthy</li>
+                        <li><b class="warn" aria-hidden="true">!</b> starting</li>
+                        <li><b class="crit" aria-hidden="true">!!</b> failing</li>
+                    </ul>
+                    Drag a pod and let go, or move the pointer through the cluster. An illustration, not live data.
+                    <span id="sim-status">3 nodes, 18 pods, all healthy.</span>
+                </figcaption>
+            </figure>
+        </div>
 
-        <section id="features">
-            <h2>Features</h2>
+        <section id="features" aria-labelledby="features-h">
+            <div class="reveal">
+                <p class="eyebrow">Features</p>
+                <h2 id="features-h">What it watches</h2>
+                <p class="lede">From a one-screen dashboard to a rollout gate in CI, all over read-only <code>kubectl</code>.</p>
+            </div>
             <div class="features-grid">
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">📊</span> Real-Time Dashboard</h3>
-                    <p>Unified view of nodes, incidents, and pods with live health scoring (0-100, A-F grading).</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">🔍</span> Incident Queue</h3>
-                    <p>Ranked warning and failure signals from nodes, pods, and events. Press Enter to drill down.</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">📈</span> Resource Monitoring</h3>
-                    <p>CPU/memory usage with sparklines, pressure indicators, and node pool filtering.</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">🔧</span> Pod Management</h3>
-                    <p>Multi-container and native sidecar support, log streaming, search, export, and crash loop detection.</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">🩺</span> Pod Diagnosis</h3>
-                    <p>Explains why a pod is unhealthy, with the likely cause and the next read-only kubectl command to run.</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">⚖️</span> Right-Sizing</h3>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">85</span>
+                    <h3>Real-Time Dashboard</h3>
+                    <p>Unified view of nodes, incidents, and pods with live health scoring (0&ndash;100, A&ndash;F grading).</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">!!</span>
+                    <h3>Incident Queue</h3>
+                    <p>Ranked warning and failure signals from nodes, pods, events, and cluster-wide checks. Press <kbd>Enter</kbd> to drill down.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">%</span>
+                    <h3>Resource Monitoring</h3>
+                    <p>CPU and memory usage with sparklines, pressure indicators, and node pool filtering.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">&gt;_</span>
+                    <h3>Pod Management</h3>
+                    <p>Multi-container log streaming, search, export, and crash loop detection.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">?!</span>
+                    <h3>Pod Diagnosis</h3>
+                    <p>Explains why a pod is unhealthy, with the likely cause and the next read-only <code>kubectl</code> command to run.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">&plusmn;</span>
+                    <h3>Right-Sizing</h3>
                     <p>Compares requests with peak usage per workload, flags over- and under-provisioning, and suggests requests.</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">⏱️</span> Incident Timeline</h3>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">&#9889;&#65038;</span>
+                    <h3>Incident Timeline</h3>
                     <p>Chronological view of events with precursor detection and time-based correlation.</p>
-                </div>
-                <div class="feature-card">
-                    <h3><span class="feature-icon" aria-hidden="true">🤖</span> AI Agent Integration</h3>
-                    <p>MCP server for Claude Desktop, Cursor, VS Code. Natural language cluster queries.</p>
-                </div>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">+1</span>
+                    <h3>Native sidecars</h3>
+                    <p>Init containers with <code>restartPolicy: Always</code> count toward restarts, readiness, crash loops, and OOM kills.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">{}</span>
+                    <h3>Headless JSON API</h3>
+                    <p>Versioned JSON from <code>status</code>, <code>incidents</code>, <code>pods</code>, and <code>nodes</code> for scripts and pipelines.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">&#8644;</span>
+                    <h3>MCP server</h3>
+                    <p>Read-only tools for Claude Desktop, Cursor, and VS Code, so agents can query your cluster in natural language.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">A11y</span>
+                    <h3>Accessibility</h3>
+                    <p>Keyboard-only, a help screen on <kbd>?</kbd>, text markers beside every color, and <code>--no-color</code> / <code>NO_COLOR</code>.</p>
+                </article>
+                <article class="feature-card reveal">
+                    <span class="glyph" aria-hidden="true">&#10003;</span>
+                    <span class="badge">new</span>
+                    <h3>Deploy Verification</h3>
+                    <p><code>cluster verify &lt;kind&gt;/&lt;name&gt;</code> checks a rollout and exits with a code your pipeline can gate on.</p>
+                </article>
+                <article class="feature-card wide reveal">
+                    <span class="glyph" aria-hidden="true">&#9680;</span>
+                    <span class="badge">new</span>
+                    <h3>Themes</h3>
+                    <p>Built-in dark and light themes, automatic dark/light selection, a live-preview picker, and Ghostty and iTerm2 color scheme import.</p>
+                    <ul class="swatches" aria-label="Built-in color themes">
+                <li><i style="--b:#282a36;--a:#bd93f9" aria-hidden="true"></i>dracula</li>
+                <li><i style="--b:#2e3440;--a:#88c0d0" aria-hidden="true"></i>nord</li>
+                <li><i style="--b:#1e1e2e;--a:#89b4fa" aria-hidden="true"></i>catppuccin-mocha</li>
+                <li><i style="--b:#eff1f5;--a:#1e66f5" aria-hidden="true"></i>catppuccin-latte</li>
+                <li><i style="--b:#1a1b26;--a:#7aa2f7" aria-hidden="true"></i>tokyo-night</li>
+                <li><i style="--b:#282828;--a:#83a598" aria-hidden="true"></i>gruvbox-dark</li>
+                <li><i style="--b:#fbf1c7;--a:#076678" aria-hidden="true"></i>gruvbox-light</li>
+                <li><i style="--b:#002b36;--a:#268bd2" aria-hidden="true"></i>solarized-dark</li>
+                <li><i style="--b:#fdf6e3;--a:#268bd2" aria-hidden="true"></i>solarized-light</li>
+                <li><i style="--b:#282c34;--a:#61afef" aria-hidden="true"></i>one-dark</li>
+                <li><i style="--b:#191724;--a:#c4a7e7" aria-hidden="true"></i>rose-pine</li>
+                <li><i style="--b:#faf4ed;--a:#907aa9" aria-hidden="true"></i>rose-pine-dawn</li>
+                    </ul>
+                </article>
             </div>
         </section>
 
         <section id="terminal-demo" aria-labelledby="demo-heading">
-            <h2 id="demo-heading">In Action</h2>
-            <div class="terminal-container">
+            <div class="reveal">
+                <p class="eyebrow">Demo</p>
+                <h2 id="demo-heading">In action</h2>
+            </div>
+            <p class="sr-only">Example commands: cluster opens the dashboard, showing health 85 (B), 3 nodes, 42 pods and 2 incidents. cluster status --json prints health as JSON with score 85 and grade B. cluster verify deploy/api checks a rollout and ends with the verdict healthy, exit code 0.</p>
+            <div class="terminal-container on-code reveal">
                 <div class="terminal-header">
-                    <div class="terminal-button red" aria-hidden="true"></div>
-                    <div class="terminal-button yellow" aria-hidden="true"></div>
-                    <div class="terminal-button green" aria-hidden="true"></div>
-                    <button class="terminal-pause" id="terminal-pause" type="button" aria-pressed="false">Pause animation</button>
+                    <span aria-hidden="true">~/deploy</span>
+                    <button class="copy-button" id="terminal-pause" type="button" aria-pressed="false">Pause animation</button>
                 </div>
-                <p class="sr-only">Example commands: cluster opens the dashboard; cluster status --json prints health as JSON; cluster pods --json lists pods; cluster mcp starts the MCP server.</p>
-                <div class="terminal" id="terminal-output" aria-hidden="true">
-                    <div><span class="terminal-prompt">$ </span><span class="terminal-command" id="typed-command"></span><span class="terminal-cursor"></span></div>
-                </div>
-                <div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
+                <!-- TODO(sync): replace the illustrative `cluster verify` output with real output from the merged feat/deploy-verify -->
+                <div class="terminal" id="terminal-output" aria-hidden="true"><span class="t-prompt">$ </span>cluster verify deploy/api
+<span class="t-ok">&#10003; healthy</span>  deploy/api</div>
             </div>
         </section>
 
-        <section id="install">
-            <h2>Installation</h2>
-            <h3>Quick Install</h3>
-            <div class="code-block">
-                <pre tabindex="0">curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh | bash</pre>
-                <button class="copy-button" type="button">Copy</button>
+        <section id="install" aria-labelledby="install-h">
+            <div class="reveal">
+                <p class="eyebrow">Install</p>
+                <h2 id="install-h">Installation</h2>
             </div>
-
-            <h3>Build from Source</h3>
-            <div class="code-block">
-                <pre tabindex="0">git clone https://github.com/sharat/cluster-cli.git
+            <!-- TODO(sync): check install and upgrade channels (curl, Homebrew, Cargo) against the merged fix/upgrade-channels docs -->
+            <div class="cols">
+                <div class="reveal">
+                    <h3 class="sub">Quick install</h3>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy quick install command">Copy</button>
+                <pre tabindex="0" role="group" aria-label="quick install command">curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh | bash</pre>
+            </div>
+                    <p>Installs the latest release to <code>~/.local/bin</code>. Upgrade later with <code>cluster --upgrade</code>, or check first with <code>cluster --check-update</code>.</p>
+                </div>
+                <div class="reveal">
+                    <h3 class="sub">Build from source</h3>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy build from source commands">Copy</button>
+                <pre tabindex="0" role="group" aria-label="build from source commands">git clone https://github.com/sharat/cluster-cli.git
 cd cluster-cli
 cargo build --release</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <p>Requires Rust 1.85+ and kubectl configured with cluster access.</p>
-            <p>See <a href="https://github.com/sharat/cluster-cli/blob/main/docs/installation.md">full installation guide</a> for all platforms and methods.</p>
+                    <p>Requires Rust 1.85+ and <code>kubectl</code> configured with cluster access.</p>
+                </div>
+            </div>
+            <p>See the <a href="https://github.com/sharat/cluster-cli/blob/main/docs/installation.md">full installation guide</a> for all platforms and methods.</p>
         </section>
 
-        <section id="keys">
-            <h2>Key Bindings</h2>
-            <p>cluster-cli is fully keyboard-driven for fast navigation.</p>
-            
-            <h3>Navigation</h3>
-            <div class="keybindings-grid">
-                <div class="keybinding">
-                    <kbd class="key">q</kbd> <kbd class="key">Ctrl+C</kbd>
-                    <p>Quit application</p>
+        <section id="keys" aria-labelledby="keys-h">
+            <div class="reveal">
+                <p class="eyebrow">Keyboard</p>
+                <h2 id="keys-h">Key bindings</h2>
+                <p class="lede">cluster-cli is fully keyboard-driven. Press <kbd>?</kbd> in any view for every key and marker.</p>
+            </div>
+            <div class="reveal">
+                <h3 class="sub">Navigation</h3>
+            <dl class="keybindings-grid">
+                <div class="keybinding"><dt><kbd>q</kbd><kbd>Ctrl+C</kbd></dt><dd>Quit application</dd></div>
+                <div class="keybinding"><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Focus Nodes / Incidents / Pods</dd></div>
+                <div class="keybinding"><dt><kbd>Tab</kbd></dt><dd>Cycle between panels</dd></div>
+                <div class="keybinding"><dt><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>j</kbd><kbd>k</kbd></dt><dd>Move cursor</dd></div>
+                <div class="keybinding"><dt><kbd>Enter</kbd></dt><dd>View details or drill into incident</dd></div>
+                <div class="keybinding"><dt><kbd>Esc</kbd></dt><dd>Clear the incident focus</dd></div>
+            </dl>
+            </div>
+            <div class="reveal">
+                <h3 class="sub">Actions</h3>
+            <dl class="keybindings-grid">
+                <div class="keybinding"><dt><kbd>t</kbd></dt><dd>Open incident timeline</dd></div>
+                <div class="keybinding"><dt><kbd>T</kbd></dt><dd>Timeline filtered to incident</dd></div>
+                <div class="keybinding"><dt><kbd>?</kbd></dt><dd>Help for every key and marker</dd></div>
+                <!-- TODO(sync): confirm the theme picker key against the merged src/events/handler.rs -->
+                <div class="keybinding"><dt><kbd>C</kbd></dt><dd>Pick a color theme with live preview</dd></div>
+                <div class="keybinding"><dt><kbd>u</kbd></dt><dd>Open right-sizing view</dd></div>
+                <div class="keybinding"><dt><kbd>w</kbd></dt><dd>Toggle workload popup</dd></div>
+                <div class="keybinding"><dt><kbd>n</kbd></dt><dd>Open namespace selector</dd></div>
+                <div class="keybinding"><dt><kbd>N</kbd></dt><dd>Type a namespace</dd></div>
+                <div class="keybinding"><dt><kbd>/</kbd></dt><dd>Filter pods by name</dd></div>
+                <div class="keybinding"><dt><kbd>s</kbd></dt><dd>Cycle pod sort modes</dd></div>
+                <div class="keybinding"><dt><kbd>E</kbd></dt><dd>Export pods to CSV</dd></div>
+                <div class="keybinding"><dt><kbd>r</kbd></dt><dd>Manual refresh</dd></div>
+                <div class="keybinding"><dt><kbd>R</kbd></dt><dd>Change refresh interval</dd></div>
+            </dl>
+            </div>
+            <div class="cols">
+                <div class="reveal">
+                    <h3 class="sub">Pod detail view</h3>
+            <dl class="keybindings-grid">
+                <div class="keybinding"><dt><kbd>f</kbd></dt><dd>Toggle log follow mode</dd></div>
+                <div class="keybinding"><dt><kbd>c</kbd></dt><dd>Cycle containers</dd></div>
+                <div class="keybinding"><dt><kbd>p</kbd></dt><dd>Toggle previous logs</dd></div>
+                <div class="keybinding"><dt><kbd>/</kbd></dt><dd>Search logs</dd></div>
+                <div class="keybinding"><dt><kbd>t</kbd></dt><dd>Toggle timestamps</dd></div>
+                <div class="keybinding"><dt><kbd>w</kbd></dt><dd>Toggle line wrapping</dd></div>
+                <div class="keybinding"><dt><kbd>E</kbd></dt><dd>Export logs to file</dd></div>
+            </dl>
                 </div>
-                <div class="keybinding">
-                    <kbd class="key">1</kbd> <kbd class="key">2</kbd> <kbd class="key">3</kbd>
-                    <p>Focus Nodes / Incidents / Pods</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">Tab</kbd>
-                    <p>Cycle between panels</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">↑</kbd> <kbd class="key">↓</kbd> <kbd class="key">j</kbd> <kbd class="key">k</kbd>
-                    <p>Move cursor</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">Enter</kbd>
-                    <p>View details or drill into incident</p>
+                <div class="reveal">
+                    <h3 class="sub">Timeline view</h3>
+            <dl class="keybindings-grid">
+                <div class="keybinding"><dt><kbd>s</kbd></dt><dd>Toggle sort order</dd></div>
+                <div class="keybinding"><dt><kbd>f</kbd></dt><dd>Cycle kind filter</dd></div>
+                <div class="keybinding"><dt><kbd>F</kbd></dt><dd>Cycle severity filter</dd></div>
+                <div class="keybinding"><dt><kbd>c</kbd></dt><dd>Clear all filters</dd></div>
+                <div class="keybinding"><dt><kbd>Esc</kbd><kbd>q</kbd></dt><dd>Return to dashboard</dd></div>
+            </dl>
                 </div>
             </div>
-
-            <h3>Actions</h3>
-            <div class="keybindings-grid">
-                <div class="keybinding">
-                    <kbd class="key">t</kbd>
-                    <p>Open incident timeline</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">T</kbd>
-                    <p>Timeline filtered to incident</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">?</kbd>
-                    <p>Help for every key and marker</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">u</kbd>
-                    <p>Open right-sizing view</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">w</kbd>
-                    <p>Toggle workload popup</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">n</kbd>
-                    <p>Open namespace selector</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">s</kbd>
-                    <p>Cycle pod sort modes</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">E</kbd>
-                    <p>Export pods to CSV</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">r</kbd>
-                    <p>Manual refresh</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">R</kbd>
-                    <p>Change refresh interval</p>
-                </div>
-            </div>
-
-            <h3>Pod Detail View</h3>
-            <div class="keybindings-grid">
-                <div class="keybinding">
-                    <kbd class="key">f</kbd>
-                    <p>Toggle log follow mode</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">c</kbd>
-                    <p>Cycle containers</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">p</kbd>
-                    <p>Toggle previous logs</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">/</kbd>
-                    <p>Search logs</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">t</kbd>
-                    <p>Toggle timestamps</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">w</kbd>
-                    <p>Toggle line wrapping</p>
-                </div>
-            </div>
-
-            <h3>Timeline View</h3>
-            <div class="keybindings-grid">
-                <div class="keybinding">
-                    <kbd class="key">s</kbd>
-                    <p>Toggle sort order</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">f</kbd>
-                    <p>Cycle kind filter</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">F</kbd>
-                    <p>Cycle severity filter</p>
-                </div>
-                <div class="keybinding">
-                    <kbd class="key">c</kbd>
-                    <p>Clear all filters</p>
-                </div>
-            </div>
-
-            <p>See <a href="https://github.com/sharat/cluster-cli/blob/main/docs/ui.md">complete UI guide</a> for all keyboard shortcuts.</p>
+            <p class="sub">See the <a href="https://github.com/sharat/cluster-cli/blob/main/docs/ui.md">complete UI guide</a> for all keyboard shortcuts.</p>
         </section>
 
-        <section id="headless">
-            <h2>Headless Mode</h2>
-            <p>Use cluster-cli in scripts, CI/CD pipelines, and automation with stable JSON output.</p>
-
-            <h3>Cluster Health</h3>
-            <div class="code-block">
-                <pre tabindex="0">cluster status --json
+        <section id="headless" aria-labelledby="headless-h">
+            <div class="reveal">
+                <p class="eyebrow">Scripting</p>
+                <h2 id="headless-h">Headless mode</h2>
+                <p class="lede">Use cluster-cli in scripts and automation with stable JSON output.</p>
+            </div>
+            <div class="cols">
+                <div class="reveal">
+                    <h3 class="sub">Cluster health</h3>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy cluster health commands">Copy</button>
+                <pre tabindex="0" role="group" aria-label="cluster health commands">cluster status --json
 cluster status --json --verbose  # Include detailed findings</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <h3>List Incidents</h3>
-            <div class="code-block">
-                <pre tabindex="0">cluster incidents --json
-cluster incidents --json --verbose  # All incidents (not just top 10)</pre>
-                <button class="copy-button" type="button">Copy</button>
+                </div>
+                <div class="reveal">
+                    <h3 class="sub">List incidents</h3>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy incident commands">Copy</button>
+                <pre tabindex="0" role="group" aria-label="incident commands">cluster incidents --json
+cluster incidents --json --verbose  # All, not just top 10</pre>
             </div>
-
-            <h3>List Pods and Nodes</h3>
-            <div class="code-block">
-                <pre tabindex="0">cluster pods --json --verbose  # Include container details
+                </div>
+                <div class="reveal">
+                    <h3 class="sub">List pods and nodes</h3>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy pod and node commands">Copy</button>
+                <pre tabindex="0" role="group" aria-label="pod and node commands">cluster pods --json --verbose  # Include container details
 cluster nodes --json --verbose  # Include node conditions</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <h3>Stream Logs</h3>
-            <div class="code-block">
-                <pre tabindex="0">cluster logs &lt;pod-name&gt; --tail 100
+                </div>
+                <div class="reveal">
+                    <h3 class="sub">Stream logs</h3>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy log commands">Copy</button>
+                <pre tabindex="0" role="group" aria-label="log commands">cluster logs &lt;pod-name&gt; --tail 100
 cluster logs &lt;pod-name&gt; -c &lt;container&gt; --follow --timestamps</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <h3>CI/CD Health Check Example</h3>
-            <div class="code-block">
-                <pre tabindex="0">#!/bin/bash
+                </div>
+            </div>
+            <div class="reveal">
+                <h3 class="sub">Health score check</h3>
+                <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy health check script">Copy</button>
+                <pre tabindex="0" role="group" aria-label="health check script">#!/bin/bash
 HEALTH=$(cluster status --json -n production | jq -r '.data.score')
 if [ "$HEALTH" -ge 80 ]; then
   echo "✓ Cluster health: $HEALTH (OK)"
@@ -817,27 +664,72 @@ else
   echo "✗ Cluster health: $HEALTH (CRITICAL)"
   exit 1
 fi</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <p>All JSON responses include <code>version</code> field (current: 1.0.0) for schema versioning.</p>
-            <p>See <a href="https://github.com/sharat/cluster-cli/blob/main/docs/headless.md">headless mode documentation</a> for complete JSON API reference.</p>
+                <p>All JSON responses include a <code>version</code> field (current: 1.0.0) for schema versioning. See the <a href="https://github.com/sharat/cluster-cli/blob/main/docs/headless.md">headless mode documentation</a> for the JSON API reference.</p>
+            </div>
         </section>
 
-        <section id="mcp" class="mcp-section">
-            <h2>AI Agent Integration (MCP Server)</h2>
-            <p>Connect cluster-cli to AI agents like Claude Desktop, Cursor, and VS Code using the Model Context Protocol (MCP).</p>
+        <section id="cicd" aria-labelledby="cicd-h">
+            <div class="reveal">
+                <p class="eyebrow">CI/CD</p>
+                <h2 id="cicd-h">Gate deploys on real health</h2>
+                <p class="lede">Run <code>cluster verify</code> after you apply a rollout, and fail the job when the workload doesn't come up healthy.</p>
+            </div>
+            <div class="cols">
+                <div class="reveal">
+                    <h3 class="sub">GitHub Actions</h3>
+                    <!-- TODO(sync): check the `cluster verify` flags (-n, --json, any timeout flag) against the merged src/cli.rs -->
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy GitHub Actions steps">Copy</button>
+                <pre tabindex="0" role="group" aria-label="GitHub Actions steps"># after your kubeconfig step
+- name: Install cluster-cli
+  run: |
+    curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh \
+      | bash -s -- --install-dir /usr/local/bin
 
-            <h3>Starting the MCP Server</h3>
-            <div class="code-block">
-                <pre tabindex="0">cluster mcp</pre>
-                <button class="copy-button" type="button">Copy</button>
+- name: Deploy
+  run: kubectl apply -f k8s/
+
+- name: Verify rollout
+  run: cluster verify deploy/api -n production --json</pre>
+            </div>
+                </div>
+                <div class="reveal">
+                    <h3 class="sub">Exit codes</h3>
+                    <table>
+                        <caption>cluster verify &lt;kind&gt;/&lt;name&gt;</caption>
+                        <thead><tr><th scope="col">Code</th><th scope="col">Verdict</th><th scope="col">In a pipeline</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>0</code></td><td><span class="ok" aria-hidden="true">&#10003;</span> Healthy</td><td>Continue</td></tr>
+                            <tr><td><code>1</code></td><td><span class="crit" aria-hidden="true">!!</span> Failed or regressed</td><td>Stop, roll back</td></tr>
+                            <tr><td><code>2</code></td><td><span class="warn" aria-hidden="true">!</span> Timeout</td><td>Stop, investigate</td></tr>
+                            <tr><td><code>3</code></td><td><span class="crit" aria-hidden="true">!!</span> Error</td><td>Stop, fix the check</td></tr>
+                        </tbody>
+                    </table>
+                    <!-- TODO(sync): confirm the verify_rollout MCP tool name against the merged src/mcp.rs -->
+                    <p>Add <code>--json</code> for a machine-readable verdict. Agents get the same check through the <code>verify_rollout</code> MCP tool.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="mcp" class="mcp-section" aria-labelledby="mcp-h">
+            <p class="eyebrow">Model Context Protocol</p>
+            <h2 id="mcp-h">AI agent integration (MCP server)</h2>
+            <p class="lede">Connect cluster-cli to AI agents like Claude Desktop, Cursor, and VS Code.</p>
+
+            <h3 class="sub">Starting the MCP server</h3>
+            <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy MCP server command">Copy</button>
+                <pre tabindex="0" role="group" aria-label="MCP server command">cluster mcp</pre>
             </div>
 
-            <h3>Cursor Configuration</h3>
-            <p>Add to <code>.cursor/mcp_config.json</code>:</p>
-            <div class="code-block">
-                <pre tabindex="0">{
+            <div class="cols">
+                <div>
+                    <h3 class="sub">Cursor</h3>
+                    <p>Add to <code>.cursor/mcp_config.json</code>:</p>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy Cursor configuration">Copy</button>
+                <pre tabindex="0" role="group" aria-label="Cursor configuration">{
   "mcpServers": {
     "cluster-cli": {
       "command": "cluster",
@@ -845,13 +737,14 @@ fi</pre>
     }
   }
 }</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <h3>Claude Desktop Configuration</h3>
-            <p>Add to <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> (macOS):</p>
-            <div class="code-block">
-                <pre tabindex="0">{
+                </div>
+                <div>
+                    <h3 class="sub">Claude Desktop</h3>
+                    <p>Add to <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> (macOS):</p>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy Claude Desktop configuration">Copy</button>
+                <pre tabindex="0" role="group" aria-label="Claude Desktop configuration">{
   "mcpServers": {
     "cluster-cli": {
       "command": "/Users/username/.local/bin/cluster",
@@ -859,13 +752,14 @@ fi</pre>
     }
   }
 }</pre>
-                <button class="copy-button" type="button">Copy</button>
             </div>
-
-            <h3>VS Code Configuration</h3>
-            <p>Add to <code>.vscode/settings.json</code>:</p>
-            <div class="code-block">
-                <pre tabindex="0">{
+                </div>
+                <div>
+                    <h3 class="sub">VS Code</h3>
+                    <p>Add to <code>.vscode/settings.json</code>:</p>
+                    <div class="code-block on-code">
+                <button class="copy-button" type="button" aria-label="Copy VS Code configuration">Copy</button>
+                <pre tabindex="0" role="group" aria-label="VS Code configuration">{
   "mcp.servers": {
     "cluster-cli": {
       "command": "cluster",
@@ -873,159 +767,500 @@ fi</pre>
     }
   }
 }</pre>
-                <button class="copy-button" type="button">Copy</button>
+            </div>
+                </div>
             </div>
 
-            <h3>Available Tools</h3>
-            <ul>
-                <li><strong>get_cluster_health</strong> - Health score, grade, critical resource counts</li>
-                <li><strong>list_incidents</strong> - Ranked incidents by severity</li>
-                <li><strong>list_pods</strong> - Pod status, resource usage, readiness</li>
-                <li><strong>describe_pod</strong> - Detailed pod information</li>
-                <li><strong>explain_pod</strong> - Diagnosis findings with severity, likely cause, and next kubectl command</li>
-                <li><strong>get_logs</strong> - Fetch pod logs</li>
-                <li><strong>list_nodes</strong> - Node metrics and conditions</li>
-                <li><strong>list_contexts</strong> - Available kubectl contexts</li>
+            <h3 class="sub">Available tools</h3>
+            <ul class="tools">
+                <li><strong>get_cluster_health</strong>Health score, grade, critical resource counts</li>
+                <li><strong>list_incidents</strong>Ranked incidents by severity</li>
+                <li><strong>list_pods</strong>Pod status, resource usage, readiness</li>
+                <li><strong>describe_pod</strong>Detailed pod information</li>
+                <li><strong>explain_pod</strong>Diagnosis findings with severity, likely cause, and next kubectl command</li>
+                <li><strong>get_logs</strong>Fetch pod logs</li>
+                <li><strong>list_nodes</strong>Node metrics and conditions</li>
+                <li><strong>list_contexts</strong>Available kubectl contexts</li>
+                <!-- TODO(sync): confirm the verify_rollout tool name and description against the merged src/mcp.rs -->
+                <li><strong>verify_rollout</strong>Check that a rollout came up healthy</li>
             </ul>
 
-            <h3>Example Queries</h3>
-            <ul>
-                <li>"What's the health of my production cluster?"</li>
-                <li>"Show me all crash looping pods"</li>
-                <li>"Explain why the api pod is failing"</li>
-                <li>"Which pods have high memory usage?"</li>
+            <h3 class="sub">Example queries</h3>
+            <ul class="queries">
+                <li>&ldquo;What's the health of my production cluster?&rdquo;</li>
+                <li>&ldquo;Show me all crash looping pods&rdquo;</li>
+                <li>&ldquo;Explain why the api pod is failing&rdquo;</li>
+                <li>&ldquo;Which pods have high memory usage?&rdquo;</li>
             </ul>
 
-            <p><strong>Security Note:</strong> The MCP server is read-only. No mutation operations are exposed.</p>
-            <p>See <a href="https://github.com/sharat/cluster-cli/blob/main/docs/mcp.md">MCP server documentation</a> for complete setup guide and tool reference.</p>
+            <p><strong>Security note:</strong> the MCP server is read-only. No mutation operations are exposed.</p>
+            <p>See the <a href="https://github.com/sharat/cluster-cli/blob/main/docs/mcp.md">MCP server documentation</a> for the setup guide and tool reference.</p>
         </section>
     </main>
 
     <footer>
-        <p>cluster-cli is open source under the MIT License.</p>
-        <p>
-            <a href="https://github.com/sharat/cluster-cli">GitHub</a> • 
-            <a href="https://github.com/sharat/cluster-cli/tree/main/docs">Documentation</a> • 
-            <a href="https://github.com/sharat/cluster-cli/releases">Releases</a> • 
-            <a href="https://github.com/sharat/cluster-cli/issues">Issues</a>
-        </p>
+        <div class="wrap">
+            <p>cluster-cli is open source under the MIT License.</p>
+            <ul>
+                <li><a href="https://github.com/sharat/cluster-cli">GitHub</a></li>
+                <li><a href="https://github.com/sharat/cluster-cli/tree/main/docs">Documentation</a></li>
+                <li><a href="https://github.com/sharat/cluster-cli/releases">Releases</a></li>
+                <li><a href="https://github.com/sharat/cluster-cli/issues">Issues</a></li>
+            </ul>
+        </div>
     </footer>
+    <div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
 
     <script>
-        // Copy to clipboard
-        const copyStatus = document.getElementById('copy-status');
+(function () {
+    'use strict';
+    var root = document.documentElement;
+    var reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    var themeListeners = [];
 
-        document.querySelectorAll('.copy-button').forEach(button => {
-            const pre = button.parentElement.querySelector('pre');
-            const heading = button.closest('.code-block')?.previousElementSibling;
-            const label = button.dataset.label ||
-                (heading && /^H3$/.test(heading.tagName) ? 'Copy ' + heading.textContent.trim() : 'Copy code');
-            button.setAttribute('aria-label', label);
+    /* ---- Color mode: light / dark / system ---- */
+    var modeButtons = document.querySelectorAll('.theme-toggle button');
+    function syncTheme() {
+        var mode = root.getAttribute('data-theme') || 'system';
+        modeButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); });
+        var bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
+        themeListeners.forEach(function (fn) { fn(); });
+    }
+    modeButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            var mode = button.dataset.mode;
+            if (mode === 'system') root.removeAttribute('data-theme');
+            else root.setAttribute('data-theme', mode);
+            try {
+                if (mode === 'system') localStorage.removeItem('cluster-theme');
+                else localStorage.setItem('cluster-theme', mode);
+            } catch (e) { /* storage blocked: the choice lasts for this page view */ }
+            syncTheme();
+        });
+    });
+    darkQuery.addEventListener('change', syncTheme);
 
-            button.addEventListener('click', async () => {
-                try {
-                    await navigator.clipboard.writeText(pre.textContent);
-                    button.textContent = 'Copied!';
-                    button.classList.add('copied');
-                    copyStatus.textContent = 'Copied to clipboard';
-                } catch {
-                    button.textContent = 'Copy failed';
-                    copyStatus.textContent = 'Copy failed. Select the text and copy it manually.';
-                }
-                setTimeout(() => {
+    /* ---- Copy buttons ---- */
+    var copyStatus = document.getElementById('copy-status');
+    document.querySelectorAll('.copy-button:not(#terminal-pause)').forEach(function (button) {
+        var pre = button.parentElement.querySelector('pre');
+        var timer;
+        button.addEventListener('click', function () {
+            var done = function (ok) {
+                button.textContent = ok ? 'Copied!' : 'Copy failed';
+                button.classList.toggle('copied', ok);
+                copyStatus.textContent = ok ? 'Copied to clipboard' : 'Copy failed. Select the text and copy it manually.';
+                clearTimeout(timer);
+                timer = setTimeout(function () {
                     button.textContent = 'Copy';
                     button.classList.remove('copied');
                     copyStatus.textContent = '';
                 }, 2000);
-            });
+            };
+            if (!navigator.clipboard) return done(false);
+            navigator.clipboard.writeText(pre.textContent).then(function () { done(true); }, function () { done(false); });
         });
+    });
 
-        // Terminal animation
-        const commands = [
-            { cmd: 'cluster', output: ['', '(opens the dashboard)', 'Health: 85 (B) | 3 nodes | 42 pods | 2 incidents'] },
-            { cmd: 'cluster status --json', output: ['', '{"version":"1.0.0","data":{"score":85,"grade":"B"}}'] },
-            { cmd: 'cluster pods --json', output: ['', '{"version":"1.0.0","data":[{"name":"api-6d4f9-x2k",...}]}'] },
-            { cmd: 'cluster mcp', output: ['', 'Starting cluster-cli MCP server v0.4.0', 'Ready for AI agent connections...'] }
-        ];
-        
-        let currentCommand = 0;
-        let typingIndex = 0;
-        let isTyping = true;
-        let paused = false;
-        const pauseButton = document.getElementById('terminal-pause');
-        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-        function typeCommand() {
-            if (paused) return;
-            if (isTyping) {
-                const cmd = commands[currentCommand].cmd;
-                if (typingIndex < cmd.length) {
-                    document.getElementById('typed-command').textContent = cmd.substring(0, typingIndex + 1);
-                    typingIndex++;
-                    setTimeout(typeCommand, 50);
-                } else {
-                    isTyping = false;
-                    setTimeout(() => showOutput(), 500);
-                }
-            }
-        }
-
-        function showOutput() {
-            const output = commands[currentCommand].output;
-            const terminal = document.getElementById('terminal-output');
-            const commandLine = terminal.querySelector('div');
-            
-            // Remove cursor
-            terminal.querySelector('.terminal-cursor').style.display = 'none';
-            
-            // Add output lines
-            output.forEach((line, index) => {
-                setTimeout(() => {
-                    const div = document.createElement('div');
-                    div.className = 'terminal-output';
-                    div.textContent = line;
-                    terminal.appendChild(div);
-                    
-                    if (index === output.length - 1) {
-                        setTimeout(() => { if (!paused) nextCommand(); }, 2000);
-                    }
-                }, index * 100);
+    /* ---- Scroll reveal, staggered within each batch ---- */
+    var reveals = document.querySelectorAll('.reveal');
+    function show(el, delay) {
+        if (el.classList.contains('in')) return;
+        el.style.setProperty('--delay', delay + 's');
+        el.classList.add('in');
+        // Drop the stagger once it has played, so hover reacts immediately.
+        setTimeout(function () { el.style.removeProperty('--delay'); }, delay * 1000 + 1000);
+    }
+    if ('IntersectionObserver' in window) {
+        var revealer = new IntersectionObserver(function (entries) {
+            var n = 0;
+            entries.forEach(function (entry) {
+                // Also reveal anything already scrolled past (anchor jumps).
+                if (!entry.isIntersecting && entry.boundingClientRect.top > 0) return;
+                show(entry.target, Math.min(n++, 8) * 0.06);
+                revealer.unobserve(entry.target);
             });
-        }
+        }, { rootMargin: '0px 0px -8% 0px' });
+        reveals.forEach(function (el) {
+            revealer.observe(el);
+            el.addEventListener('focusin', function () { show(el, 0); });
+        });
+    } else {
+        reveals.forEach(function (el) { show(el, 0); });
+    }
 
-        function nextCommand() {
-            currentCommand = (currentCommand + 1) % commands.length;
-            typingIndex = 0;
-            isTyping = true;
-            
-            // Clear terminal
-            const terminal = document.getElementById('terminal-output');
-            terminal.innerHTML = '<div><span class="terminal-prompt">$ </span><span class="terminal-command" id="typed-command"></span><span class="terminal-cursor"></span></div>';
-            
-            // Show cursor
-            terminal.querySelector('.terminal-cursor').style.display = 'inline-block';
-            
-            setTimeout(typeCommand, 500);
-        }
+    /* ---- Terminal mock ---- */
+    (function () {
+        var out = document.getElementById('terminal-output');
+        var pauseButton = document.getElementById('terminal-pause');
+        // Each output line is [text, optional class]
+        var scenes = [
+            { cmd: 'cluster', lines: [['# opens the dashboard', 't-dim'], ['Health 85 (B)   3 nodes   42 pods   2 incidents'], ['!! CrashLoopBackOff (1)', 't-warn']] },
+            { cmd: 'cluster status --json', lines: [['{"version":"1.0.0","data":{"score":85,"grade":"B"}}']] },
+            // TODO(sync): replace with real `cluster verify` output once feat/deploy-verify is merged
+            { cmd: 'cluster verify deploy/api', lines: [['rolling out deploy/api ...', 't-dim'], ['✓ healthy  deploy/api', 't-ok'], ['$ echo $?'], ['0']] }
+        ];
+        var scene = 0, chars = 0, line = 0, held = false, timer = null, visible = !('IntersectionObserver' in window);
+        var paused = reducedQuery.matches;
 
-        pauseButton.addEventListener('click', () => {
-            paused = !paused;
+        function span(text, cls) {
+            var el = document.createElement('span');
+            if (cls) el.className = cls;
+            el.textContent = text;
+            return el;
+        }
+        function render(cursor) {
+            var s = scenes[scene];
+            out.textContent = '';
+            out.append(span('$ ', 't-prompt'), span(s.cmd.slice(0, chars)));
+            if (cursor) out.append(span('', 'cursor'));
+            s.lines.slice(0, line).forEach(function (l) { out.append('\n', span(l[0], l[1])); });
+        }
+        function complete() {
+            scene = scenes.length - 1; chars = scenes[scene].cmd.length; line = scenes[scene].lines.length;
+            render(false);
+        }
+        function step() {
+            timer = null;
+            if (paused || !visible || document.hidden) return;
+            var s = scenes[scene], wait;
+            if (chars < s.cmd.length) { chars++; render(true); wait = 35 + Math.random() * 55; }
+            else if (line < s.lines.length) { line++; render(false); wait = line === 1 ? 600 : 250; }
+            else if (!held) { held = true; wait = 2800; }
+            else { held = false; scene = (scene + 1) % scenes.length; chars = 0; line = 0; render(true); wait = 400; }
+            timer = setTimeout(step, wait);
+        }
+        function resume() { if (timer === null) step(); }
+        function label() {
             pauseButton.setAttribute('aria-pressed', String(paused));
             pauseButton.textContent = paused ? 'Play animation' : 'Pause animation';
-            if (!paused) {
-                if (isTyping) typeCommand(); else nextCommand();
+        }
+        pauseButton.addEventListener('click', function () {
+            paused = !paused;
+            label();
+            if (!paused) resume();
+        });
+        document.addEventListener('visibilitychange', resume);
+        reducedQuery.addEventListener('change', function () {
+            paused = reducedQuery.matches;
+            label();
+            if (paused) complete(); else resume();
+        });
+        label();
+        if (paused) complete(); else render(true);
+        if ('IntersectionObserver' in window) {
+            new IntersectionObserver(function (e) { visible = e[0].isIntersecting; if (visible) resume(); }).observe(out);
+        } else {
+            resume();
+        }
+    })();
+
+    /* ---- Hero: spring/mass cluster simulation ---- */
+    (function () {
+        var canvas = document.getElementById('sim');
+        var ctx = canvas.getContext && canvas.getContext('2d');
+        if (!ctx) return;
+        var statusEl = document.getElementById('sim-status');
+        var pauseButton = document.getElementById('sim-pause');
+        var failButton = document.getElementById('sim-fail');
+        var STEP = 1 / 120, MAX_FRAME = 0.05, RADIUS = 9;
+        var W = 0, H = 0, colors = {};
+        var nodes = ['node-a', 'node-b', 'node-c'].map(function (name) {
+            return { name: name, x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0 };
+        });
+        var pods = [];
+        var seed = 7;
+        function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 18; i++) {
+            pods.push({ node: i % 3, x: 0, y: 0, vx: 0, vy: 0, state: 'ok', t: 0, phase: rand() * 6.28 });
+        }
+        var time = 0, nextFailure = 2.5, accumulator = 0, last = 0, raf = null;
+        var onScreen = true, paused = reducedQuery.matches, message = '';
+        var pointer = { x: 0, y: 0, active: false }, held = null, trail = [];
+        // Cost of simulate + draw per frame, readable from the console.
+        var stats = window.__hero = { frames: 0, totalMs: 0, maxMs: 0 };
+
+        function readColors() {
+            var style = getComputedStyle(root);
+            ['surface', 'surface-2', 'text', 'line', 'line-strong', 'accent', 'ok', 'warn', 'crit'].forEach(function (k) {
+                colors[k] = style.getPropertyValue('--' + k).trim();
+            });
+        }
+        function home() {
+            var spots = W < 420 ? [[0.27, 0.25], [0.73, 0.42], [0.36, 0.74]] : [[0.24, 0.32], [0.75, 0.3], [0.5, 0.72]];
+            nodes.forEach(function (n, i) { n.hx = spots[i][0] * W; n.hy = spots[i][1] * H; });
+        }
+        function resize() {
+            var rect = canvas.getBoundingClientRect();
+            if (!rect.width) return;
+            var first = !W;
+            var sx = first ? 1 : rect.width / W, sy = first ? 1 : rect.height / H;
+            W = rect.width; H = rect.height;
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(W * dpr);
+            canvas.height = Math.round(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            home();
+            if (first) {
+                nodes.forEach(function (n) { n.x = n.hx; n.y = n.hy; });
+                var seen = [0, 0, 0];
+                pods.forEach(function (p) {
+                    var n = nodes[p.node], a = seen[p.node]++ * Math.PI / 3 + p.node, r = 52;
+                    p.x = n.x + Math.cos(a) * r; p.y = n.y + Math.sin(a) * r;
+                });
+                settle();
+            } else {
+                nodes.concat(pods).forEach(function (b) { b.x *= sx; b.y *= sy; });
+                if (paused) settle();
             }
+            draw();
+        }
+
+        /* Semi-implicit Euler: update velocity first, then position. */
+        function simulate(dt, live) {
+            time += dt;
+            var rest = Math.max(40, Math.min(58, W * 0.11));
+            var i, j, a, b, dx, dy, d, f;
+            for (i = 0; i < nodes.length; i++) {
+                a = nodes[i];
+                a.vx += ((a.hx - a.x) * 30 - a.vx * 6) * dt;
+                a.vy += ((a.hy - a.y) * 30 - a.vy * 6) * dt;
+                a.x += a.vx * dt; a.y += a.vy * dt;
+            }
+            for (i = 0; i < pods.length; i++) {
+                a = pods[i];
+                if (a === held) continue;
+                var n = nodes[a.node];
+                dx = n.x - a.x; dy = n.y - a.y; d = Math.sqrt(dx * dx + dy * dy) || 1;
+                f = (d - rest) * 22;
+                var ax = dx / d * f, ay = dy / d * f;
+                for (j = 0; j < pods.length; j++) {
+                    b = pods[j];
+                    if (a === b) continue;
+                    dx = a.x - b.x; dy = a.y - b.y; d = dx * dx + dy * dy;
+                    if (d < 1) d = 1;
+                    if (d < 3600) { f = 26000 / d; d = Math.sqrt(d); ax += dx / d * f; ay += dy / d * f; }
+                }
+                for (j = 0; j < nodes.length; j++) {
+                    b = nodes[j];
+                    dx = a.x - b.x; dy = a.y - b.y; d = Math.sqrt(dx * dx + dy * dy) || 1;
+                    if (d < 40) { f = (40 - d) * 90; ax += dx / d * f; ay += dy / d * f; }
+                }
+                if (live) {
+                    ax += Math.sin(time * 0.9 + a.phase * 3) * 14;
+                    ay += Math.cos(time * 0.7 + a.phase * 5) * 14;
+                    if (a.state === 'crit') ax += Math.sin(time * 38) * 420;
+                    if (pointer.active && !held) {
+                        dx = a.x - pointer.x; dy = a.y - pointer.y; d = Math.sqrt(dx * dx + dy * dy) || 1;
+                        // Weak near the center so a pod can still be caught.
+                        if (d < 75) { f = Math.min(d, 75 - d) * 30; ax += dx / d * f; ay += dy / d * f; }
+                    }
+                }
+                a.vx += (ax - a.vx * 3.2) * dt;
+                a.vy += (ay - a.vy * 3.2) * dt;
+                a.x += a.vx * dt; a.y += a.vy * dt;
+                var edge = RADIUS + 3;
+                if (a.x < edge) { a.x = edge; a.vx = Math.abs(a.vx) * 0.6; }
+                if (a.x > W - edge) { a.x = W - edge; a.vx = -Math.abs(a.vx) * 0.6; }
+                if (a.y < edge) { a.y = edge; a.vy = Math.abs(a.vy) * 0.6; }
+                if (a.y > H - edge) { a.y = H - edge; a.vy = -Math.abs(a.vy) * 0.6; }
+            }
+        }
+        function settle() { for (var i = 0; i < 480; i++) simulate(STEP, false); }
+
+        /* A pod fails, is rescheduled to the emptiest node, starts, then turns healthy. */
+        function say(text) { if (text !== message) { message = text; statusEl.textContent = text; } }
+        function fail() {
+            var healthy = pods.filter(function (p) { return p.state === 'ok' && p !== held; });
+            if (pods.some(function (p) { return p.state !== 'ok'; }) || !healthy.length) return;
+            var p = healthy[Math.floor(rand() * healthy.length)];
+            p.state = 'crit'; p.t = 0;
+            say('!! A pod on ' + nodes[p.node].name + ' is failing.');
+        }
+        function reschedule(p) {
+            var count = [0, 0, 0];
+            pods.forEach(function (q) { count[q.node]++; });
+            var from = p.node;
+            var to = [0, 1, 2].filter(function (i) { return i !== from; }).sort(function (a, b) { return count[a] - count[b]; })[0];
+            p.node = to; p.state = 'warn'; p.t = 0;
+            p.vy -= 120;
+            say('! Rescheduled from ' + nodes[from].name + ' to ' + nodes[to].name + ', starting.');
+        }
+        function story(dt) {
+            var busy = false;
+            pods.forEach(function (p) {
+                if (p.state === 'ok') return;
+                busy = true;
+                p.t += dt;
+                if (p.state === 'crit' && p.t > 1.8) reschedule(p);
+                else if (p.state === 'warn' && p.t > 1.8) { p.state = 'ok'; say('✓ Healthy again on ' + nodes[p.node].name + '.'); }
+            });
+            if (!busy) {
+                nextFailure -= dt;
+                if (nextFailure <= 0) { nextFailure = 3.5; fail(); }
+            }
+        }
+
+        function disc(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); }
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = colors.line;
+            for (var gx = 16; gx < W; gx += 28) for (var gy = 16; gy < H; gy += 28) ctx.fillRect(gx, gy, 1.5, 1.5);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = colors['line-strong'];
+            ctx.setLineDash([3, 5]);
+            ctx.beginPath();
+            nodes.forEach(function (n, i) { var m = nodes[(i + 1) % 3]; ctx.moveTo(n.x, n.y); ctx.lineTo(m.x, m.y); });
+            ctx.stroke();
+            ctx.setLineDash([]);
+            pods.forEach(function (p) {
+                var n = nodes[p.node];
+                ctx.strokeStyle = p.state === 'ok' ? colors['line-strong'] : colors[p.state];
+                ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+            });
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            nodes.forEach(function (n) {
+                ctx.beginPath();
+                for (var i = 0; i < 6; i++) {
+                    var a = i * Math.PI / 3;
+                    ctx[i ? 'lineTo' : 'moveTo'](n.x + Math.cos(a) * 28, n.y + Math.sin(a) * 28);
+                }
+                ctx.closePath();
+                ctx.fillStyle = colors['surface-2']; ctx.fill();
+                ctx.strokeStyle = colors.accent; ctx.lineWidth = 1.5; ctx.stroke();
+                ctx.fillStyle = colors.text;
+                ctx.font = '500 10px "Geist Mono", monospace';
+                ctx.fillText(n.name, n.x, n.y + 0.5);
+            });
+            pods.forEach(function (p) {
+                var color = colors[p.state];
+                var r = p.state === 'ok' ? RADIUS : RADIUS + 2;
+                if (p.state === 'crit') {
+                    ctx.strokeStyle = color; ctx.lineWidth = 1;
+                    disc(p.x, p.y, r + 5 + Math.sin(time * 8) * 2); ctx.stroke();
+                }
+                disc(p.x, p.y, r);
+                ctx.fillStyle = colors.surface; ctx.fill();
+                ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+                ctx.fillStyle = color;
+                if (p.state === 'ok') { disc(p.x, p.y, 3.5); ctx.fill(); }
+                else {
+                    ctx.font = '700 11px "Geist Mono", monospace';
+                    ctx.fillText(p.state === 'crit' ? '!!' : '!', p.x, p.y + 0.5);
+                }
+            });
+        }
+
+        function running() { return !paused && onScreen && !document.hidden; }
+        function frame(now) {
+            raf = null;
+            if (!running() || !W) return;
+            var started = performance.now();
+            var dt = last ? Math.max(0, Math.min((now - last) / 1000, MAX_FRAME)) : STEP;
+            last = now;
+            accumulator += dt;
+            while (accumulator >= STEP) { simulate(STEP, true); accumulator -= STEP; }
+            story(dt);
+            draw();
+            var cost = performance.now() - started;
+            stats.frames++; stats.totalMs += cost; stats.maxMs = Math.max(stats.maxMs, cost);
+            raf = requestAnimationFrame(frame);
+        }
+        function update() {
+            if (running()) { if (raf === null) { last = 0; raf = requestAnimationFrame(frame); } }
+            else if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
+        }
+        function label() {
+            pauseButton.setAttribute('aria-pressed', String(paused));
+            pauseButton.textContent = paused ? 'Play motion' : 'Pause motion';
+        }
+        function quiet() {
+            pods.forEach(function (p) { p.state = 'ok'; p.vx = p.vy = 0; });
+            held = null;
+            settle(); draw();
+            say('3 nodes, 18 pods, all healthy.');
+        }
+
+        pauseButton.addEventListener('click', function () { paused = !paused; label(); update(); });
+        failButton.addEventListener('click', function () {
+            if (!paused) { fail(); return; }
+            // Motion is off: apply the whole story at once and describe it.
+            var p = pods[Math.floor(rand() * pods.length)];
+            var from = nodes[p.node].name;
+            reschedule(p);
+            p.state = 'ok'; p.vx = p.vy = 0;
+            settle(); draw();
+            say('✓ A pod failed on ' + from + ' and is healthy again on ' + nodes[p.node].name + '.');
         });
 
-        // Start animation when page loads; reduced-motion users get a paused, static terminal
-        if (reduceMotion) {
-            paused = true;
-            pauseButton.setAttribute('aria-pressed', 'true');
-            pauseButton.textContent = 'Play animation';
-            document.getElementById('typed-command').textContent = commands[0].cmd;
-        } else {
-            setTimeout(typeCommand, 1000);
+        function at(e) {
+            var rect = canvas.getBoundingClientRect();
+            pointer.x = e.clientX - rect.left; pointer.y = e.clientY - rect.top;
         }
+        function nearest() {
+            var best = null, bestD = 28 * 28;
+            pods.forEach(function (p) {
+                var d = (p.x - pointer.x) * (p.x - pointer.x) + (p.y - pointer.y) * (p.y - pointer.y);
+                if (d < bestD) { best = p; bestD = d; }
+            });
+            return best;
+        }
+        canvas.addEventListener('pointerdown', function (e) {
+            if (paused) return;
+            at(e);
+            held = nearest();
+            if (!held) return;
+            trail = [{ x: pointer.x, y: pointer.y, t: e.timeStamp }];
+            canvas.setPointerCapture(e.pointerId);
+            canvas.classList.add('dragging');
+        });
+        canvas.addEventListener('pointermove', function (e) {
+            at(e);
+            pointer.active = e.pointerType !== 'touch';
+            if (held) {
+                held.x = pointer.x; held.y = pointer.y;
+                trail.push({ x: pointer.x, y: pointer.y, t: e.timeStamp });
+                if (trail.length > 5) trail.shift();
+            }
+        });
+        function release(e) {
+            if (!held) return;
+            var a = trail[0], b = trail[trail.length - 1];
+            var span = Math.max((e.timeStamp - a.t) / 1000, 0.016);
+            held.vx = Math.max(-900, Math.min(900, (b.x - a.x) / span));
+            held.vy = Math.max(-900, Math.min(900, (b.y - a.y) / span));
+            held = null;
+            canvas.classList.remove('dragging');
+        }
+        canvas.addEventListener('pointerup', release);
+        canvas.addEventListener('pointercancel', release);
+        canvas.addEventListener('pointerleave', function () { pointer.active = false; });
+
+        document.addEventListener('visibilitychange', update);
+        reducedQuery.addEventListener('change', function () {
+            paused = reducedQuery.matches;
+            label();
+            if (paused) quiet();
+            update();
+        });
+        themeListeners.push(function () { readColors(); if (W) draw(); });
+        readColors();
+        label();
+        resize();
+        if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+        else window.addEventListener('resize', resize);
+        if ('IntersectionObserver' in window) {
+            new IntersectionObserver(function (e) { onScreen = e[0].isIntersecting; update(); }).observe(canvas);
+        }
+        if (document.fonts) document.fonts.ready.then(function () { if (W) draw(); });
+        update();
+    })();
+
+    syncTheme();
+})();
     </script>
 </body>
 </html>
