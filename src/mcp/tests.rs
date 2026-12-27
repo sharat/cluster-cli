@@ -189,3 +189,21 @@ async fn unknown_methods_are_method_not_found() {
     assert!(responses[0].get("result").is_none());
     assert_eq!(responses[1], json!({"jsonrpc": "2.0", "id": null, "result": {}}));
 }
+
+#[tokio::test]
+async fn log_patterns_applies_the_get_logs_bounds_before_dispatch() {
+    let server = ClusterMcpServer::new(Config::default());
+    for (args, message) in [
+        (json!({"pod_name": "-flag"}), "pod_name must be"),
+        (json!({"pod_name": "deployment/name"}), "pod_name must be"),
+        (json!({"pod_name": "valid-pod", "container": "-flag"}), "container must be"),
+        (json!({"workload": "deploy/api", "container": "a.b"}), "container must be"),
+        (json!({"workload": "deploy/--all"}), "invalid workload name"),
+        (json!({"pod_name": "valid-pod", "tail": 0}), "tail must be an integer"),
+        (json!({"workload": "deploy/api", "tail": 10001}), "tail must be an integer"),
+        (json!({"pod_name": "valid-pod", "top": 51}), "top must be an integer"),
+    ] {
+        let error = server.handle_call_tool("log_patterns", &args).await.unwrap_err();
+        assert!(error.to_string().starts_with(message), "{args}: {error}");
+    }
+}

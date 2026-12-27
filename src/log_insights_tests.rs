@@ -99,6 +99,7 @@ fn mcp_keeps_one_short_example_and_text_output_lists_patterns() {
     compact(&mut report);
     assert_eq!(report.patterns[0].examples.len(), 1);
     assert_eq!(report.patterns[0].examples[0].line.chars().count(), 201);
+    assert!(report.patterns[0].template.chars().count() <= 201);
 }
 
 #[test]
@@ -123,4 +124,17 @@ fn mcp_arguments_are_validated() {
         assert!(mcp_request(&config, &bad).is_err(), "{bad}");
     }
     assert_eq!(mcp_tool()["name"], "log_patterns");
+}
+
+#[test]
+fn the_largest_mcp_report_stays_under_the_log_cap() {
+    let mut report = report();
+    let mut pattern = report.patterns[0].clone();
+    pattern.template = "é".repeat(5000);
+    pattern.pods = (0..10).map(|i| (format!("{}-{i}", "p".repeat(250)), u64::MAX)).collect();
+    pattern.trace_ids = vec!["a".repeat(32); 3];
+    report.patterns = vec![pattern; MCP_MAX_TOP];
+    compact(&mut report);
+    let text = serde_json::to_string_pretty(&JsonOutput::new(report)).unwrap();
+    assert!(text.len() < 256 * 1024, "{}", text.len());
 }

@@ -494,7 +494,10 @@ impl ClusterMcpServer {
                 tool_text(&result)
             }
 
-            "log_patterns" => log_insights::call_mcp_tool(&self.config, arguments).await,
+            "log_patterns" => {
+                let report = log_insights::mcp_report(&self.config, arguments).await?;
+                tool_text(&JsonOutput::new(report))
+            }
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),
         }

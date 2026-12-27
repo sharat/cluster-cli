@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::KubectlOptions;
 use crate::config::Config;
-use crate::data::collector::{self, MAX_LOG_TAIL, MIN_LOG_TAIL};
+use crate::data::collector::{self, MAX_LOG_TAIL, MIN_LOG_TAIL, PodLogRequest};
 use crate::data::workload_logs::{
     LogReport, LogTarget, PatternRequest, Workload, collect_patterns,
 };
@@ -131,18 +131,22 @@ fn render(report: &LogReport) -> String {
     out
 }
 
-/// Keep the MCP response small: one short example per pattern.
+/// Keep the MCP response small: one short example per pattern and bounded
+/// templates, so even the largest report stays well under `get_logs`' 256 KiB.
 fn compact(report: &mut LogReport) {
     for pattern in &mut report.patterns {
+        shorten(&mut pattern.template);
         if pattern.examples.len() > 1 {
             pattern.examples.remove(0);
         }
-        for example in &mut pattern.examples {
-            if let Some((end, _)) = example.line.char_indices().nth(MCP_EXAMPLE_CHARS) {
-                example.line.truncate(end);
-                example.line.push('…');
-            }
-        }
+        pattern.examples.iter_mut().for_each(|example| shorten(&mut example.line));
+    }
+}
+
+fn shorten(text: &mut String) {
+    if let Some((end, _)) = text.char_indices().nth(MCP_EXAMPLE_CHARS) {
+        text.truncate(end);
+        text.push('…');
     }
 }
 
@@ -214,10 +218,14 @@ fn mcp_request(config: &Config, arguments: &Value) -> Result<PatternRequest> {
     }
     let tail = integer("tail", MCP_DEFAULT_TAIL, MIN_LOG_TAIL, MAX_LOG_TAIL)?;
     let top = integer("top", DEFAULT_TOP as u64, 1, MCP_MAX_TOP as u64)?;
+    let container = text("container")?;
+    // Reject a bad container before anything is read, as `get_logs` does.
+    PodLogRequest::new(&namespace, "pod", container, tail)?;
+    let container = container.map(str::to_string);
     Ok(PatternRequest {
         target,
         namespace,
-        container: text("container")?.map(str::to_string),
+        container,
         tail: tail as usize,
         new_since,
         since_deploy,
@@ -225,16 +233,12 @@ fn mcp_request(config: &Config, arguments: &Value) -> Result<PatternRequest> {
     })
 }
 
-pub async fn call_mcp_tool(config: &Config, arguments: &Value) -> Result<Value> {
+/// The `log_patterns` tool; the caller wraps it in the bounded tool response.
+pub async fn mcp_report(config: &Config, arguments: &Value) -> Result<LogReport> {
     let request = mcp_request(config, arguments)?;
     let mut report = collect_patterns(&request, &config.logs).await?;
     compact(&mut report);
-    Ok(json!({
-        "content": [{
-            "type": "text",
-            "text": serde_json::to_string(&JsonOutput::new(report))?
-        }]
-    }))
+    Ok(report)
 }
 
 #[cfg(test)]
