@@ -322,6 +322,53 @@ jobs:
           kubectl logs oom-killed-pod --previous || true
           kubectl logs oom-killed-pod || true
   
+      - name: Log pattern mining (cluster logs --patterns)
+        run: |
+          kubectl rollout status deployment/log-demo --timeout=120s
+          # Let both pods print a few errors and traceparent lines.
+          sleep 20
+
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          mkdir -p "$XDG_CONFIG_HOME/cluster-cli"
+          printf '[logs]\ntrace_url_template = "https://traces.example.com/t/{trace_id}"\n' \
+            > "$XDG_CONFIG_HOME/cluster-cli/config.toml"
+          cluster=./target/release/cluster
+          id=4bf92f3577b34da6a3ce929d0e0e4736
+
+          $cluster logs --workload deploy/log-demo --patterns --json > patterns.json
+          cat patterns.json
+          # Both pods were read and merged.
+          jq -e '.data.pods | length == 2 and all(.error == null)' patterns.json
+          # The periodic ERROR is one pattern, seen more than once, on both pods.
+          jq -e '[.data.patterns[] | select(.level == "error")]
+            | length == 1 and .[0].count > 1 and (.[0].pods | length) == 2
+            and .[0].template == "ERROR payment <*> failed: upstream timeout after <*>"' patterns.json
+          # Varying IDs collapse into one template.
+          jq -e '[.data.patterns[] | select(.template | startswith("INFO handled request"))]
+            | length == 1 and .[0].count > 5
+            and .[0].template == "INFO handled request id=<*> user=user-<*> in <*>"' patterns.json
+          # The traceparent line yields a trace ID and link.
+          jq -e --arg id "$id" '.data.patterns | any(.trace_ids == [$id]
+            and .trace_url == "https://traces.example.com/t/\($id)")' patterns.json
+
+          # A short duration has older lines as a baseline: nothing recurring is new.
+          $cluster logs --workload deploy/log-demo --new-since 8s --json > since.json
+          jq -e '.data.new_since.baseline_lines > 0
+            and ([.data.patterns[] | select(.new)] | length) == 0' since.json
+          # Every pod is younger than its rollout, so there is no baseline to compare with.
+          $cluster logs --workload deploy/log-demo --since-deploy --json > deploy.json
+          jq -e '.data.new_since.source == "deploy" and .data.new_since.baseline_lines == 0
+            and (.data.notes | length) == 1' deploy.json
+
+          # Single pod, text output, and the MCP tool.
+          pod=$(kubectl get pods -l app=log-demo -o jsonpath='{.items[0].metadata.name}')
+          $cluster logs "$pod" --patterns --since-deploy --top 5
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"log_patterns","arguments":{"workload":"deploy/log-demo"}}}' \
+            | $cluster mcp > mcp.json
+          jq -e '.result.content[0].text | fromjson | .data.total_patterns >= 3' mcp.json
+          # Plain streaming is unchanged.
+          $cluster logs "$pod" --tail 5 | grep -q "handled request"
+
   # Optional: Test cluster-desktop if it exists (feat/desktop-gpui branch)
   e2e-desktop:
     name: E2E Desktop Test (Optional)
