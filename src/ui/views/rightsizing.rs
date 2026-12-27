@@ -52,7 +52,7 @@ fn render_summary(f: &mut Frame, area: Rect, workloads: &[WorkloadSizing]) {
         vec![
             Line::styled(
                 "  No usage metrics: `kubectl top pods` returned nothing.",
-                Style::default().fg(Color::Yellow),
+                Style::default().fg(theme::active().warning),
             ),
             Line::styled(
                 "  Right-sizing needs metrics-server in the cluster (kind and some local clusters lack it).",
@@ -92,7 +92,7 @@ fn render_summary(f: &mut Frame, area: Rect, workloads: &[WorkloadSizing]) {
                         format::cpu(summary.reclaimable_cpu),
                         format::memory(summary.reclaimable_memory)
                     ),
-                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+                    Style::default().fg(theme::active().healthy).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     format!("    {} workload(s) flagged", summary.workloads_flagged),
@@ -171,11 +171,11 @@ fn render_table(f: &mut Frame, area: Rect, app: &AppState, workloads: &[Workload
 
 fn verdict_style(verdict: SizingVerdict) -> (Color, &'static str) {
     let color = match verdict {
-        SizingVerdict::UnderProvisioned => Color::Red,
-        SizingVerdict::OverProvisioned => Color::Yellow,
-        SizingVerdict::NoRequests => Color::Magenta,
+        SizingVerdict::UnderProvisioned => theme::active().critical,
+        SizingVerdict::OverProvisioned => theme::active().warning,
+        SizingVerdict::NoRequests => theme::active().highlight,
         SizingVerdict::NoMetrics => Color::Reset,
-        SizingVerdict::Ok => Color::Green,
+        SizingVerdict::Ok => theme::active().healthy,
     };
     (color, verdict.label())
 }

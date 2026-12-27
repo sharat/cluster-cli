@@ -1,7 +1,7 @@
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
 };
@@ -128,7 +128,7 @@ fn render_diagnosis(f: &mut Frame, area: Rect, findings: &[PodFinding], plan: Di
         f.render_widget(
             Paragraph::new(Line::styled(
                 "  ✓ No problems detected",
-                Style::default().fg(Color::Green),
+                Style::default().fg(theme::active().healthy),
             )),
             inner,
         );
@@ -155,7 +155,7 @@ fn render_diagnosis(f: &mut Frame, area: Rect, findings: &[PodFinding], plan: Di
         ));
         lines.push(Line::styled(
             fit_width(&format!("      $ {}", finding.next_command), width),
-            Style::default().fg(Color::Cyan),
+            Style::default().fg(theme::active().accent),
         ));
     }
     if findings.len() > plan.visible {
@@ -352,9 +352,9 @@ fn container_line(
     liveness_failures: u32,
 ) -> Line<'static> {
     let readiness_style = if container.ready {
-        Style::default().fg(Color::Green)
+        Style::default().fg(theme::active().healthy)
     } else {
-        Style::default().fg(Color::Yellow)
+        Style::default().fg(theme::active().warning)
     };
     let last_reason = container.last_termination_reason.clone().unwrap_or_else(|| "-".to_string());
     let last_exit =
@@ -375,7 +375,10 @@ fn container_line(
             format!("probe R:{readiness_failures} L:{liveness_failures}"),
             Style::default(),
         ),
-        Span::styled(if is_sidecar { "  sidecar" } else { "" }, Style::default().fg(Color::Cyan)),
+        Span::styled(
+            if is_sidecar { "  sidecar" } else { "" },
+            Style::default().fg(theme::active().accent),
+        ),
     ])
 }
 
@@ -419,7 +422,7 @@ fn render_events(f: &mut Frame, area: Rect, app: &AppState, pod_name: &str) {
                         .map(|timestamp| timestamp.format("%H:%M:%S").to_string())
                         .unwrap_or_else(|_| e.timestamp.clone());
                     let style = if e.event_type == EventType::Warning {
-                        Style::default().fg(Color::Yellow)
+                        Style::default().fg(theme::active().warning)
                     } else {
                         Style::default()
                     };

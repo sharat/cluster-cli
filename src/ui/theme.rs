@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use std::cell::Cell;
+
 use ratatui::{
     buffer::Buffer,
     style::{Color, Modifier, Style},
@@ -10,17 +12,129 @@ use crate::data::models::{
     GRADE_B_THRESHOLD, GRADE_C_THRESHOLD, HealthStatus, IncidentSeverity, RESOURCE_PRESSURE_PCT,
 };
 
-// Text colors are the terminal's named colors rather than fixed RGB values,
-// so the user's theme keeps them readable on light and dark backgrounds.
-// Body text uses the default foreground; color only adds emphasis to
-// information that is also written out as text or a symbol.
+// Every color in the interface comes from the active `Theme`. The default
+// `terminal` theme uses the terminal's named colors and default foreground, so
+// the user's terminal theme keeps it readable on light and dark backgrounds.
+// Color only adds emphasis to information that is also written as text or a
+// symbol.
+
+/// The colors of one theme, by role.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Theme {
+    /// `Color::Reset` leaves the terminal's own background.
+    pub background: Color,
+    pub foreground: Color,
+    pub muted: Color,
+    pub accent: Color,
+    /// Secondary accent: cluster name, "no requests" verdicts, event counts.
+    pub highlight: Color,
+    pub border: Color,
+    pub focused_border: Color,
+    /// With `Color::Reset` as the background, selections use reverse video.
+    pub selection_fg: Color,
+    pub selection_bg: Color,
+    pub header: Color,
+    pub critical: Color,
+    pub warning: Color,
+    pub elevated: Color,
+    pub healthy: Color,
+    pub grade_good: Color,
+    pub grade_fair: Color,
+    pub grade_poor: Color,
+    pub log_error: Color,
+    pub log_warn: Color,
+    /// Resource usage, low to high.
+    pub heat: [Color; 5],
+    /// Health score bar, poor to good.
+    pub health: [Color; 5],
+    pub spinner: [Color; 4],
+}
+
+impl Theme {
+    pub const fn terminal() -> Self {
+        Self {
+            background: Color::Reset,
+            foreground: Color::Reset,
+            muted: Color::DarkGray,
+            accent: Color::Cyan,
+            highlight: Color::Magenta,
+            border: Color::DarkGray,
+            focused_border: Color::Cyan,
+            selection_fg: Color::Reset,
+            selection_bg: Color::Reset,
+            header: Color::Reset,
+            critical: Color::Red,
+            warning: Color::Yellow,
+            elevated: Color::Cyan,
+            healthy: Color::Green,
+            grade_good: Color::Green,
+            grade_fair: Color::Yellow,
+            grade_poor: Color::Red,
+            log_error: Color::Red,
+            log_warn: Color::Yellow,
+            heat: [
+                Color::Rgb(61, 214, 208),
+                Color::Rgb(115, 226, 122),
+                Color::Rgb(244, 208, 63),
+                Color::Rgb(255, 159, 67),
+                Color::Rgb(255, 99, 72),
+            ],
+            health: [
+                Color::Rgb(220, 38, 38),
+                Color::Rgb(249, 115, 22),
+                Color::Rgb(234, 179, 8),
+                Color::Rgb(132, 204, 22),
+                Color::Rgb(22, 163, 74),
+            ],
+            spinner: [
+                Color::Rgb(94, 234, 212),
+                Color::Rgb(56, 189, 248),
+                Color::Rgb(129, 140, 248),
+                Color::Rgb(192, 132, 252),
+            ],
+        }
+    }
+}
+
+thread_local! {
+    static ACTIVE: Cell<Theme> = const { Cell::new(Theme::terminal()) };
+}
+
+/// Set the theme used by the style functions for the frame being drawn.
+pub fn set_active(theme: Theme) {
+    ACTIVE.set(theme);
+}
+
+pub fn active() -> Theme {
+    ACTIVE.get()
+}
+
+/// Fill the cells a frame left in the terminal's default colors, so an RGB
+/// theme never depends on the terminal's own background. Does nothing for the
+/// `terminal` theme.
+pub fn paint_background(buffer: &mut Buffer) {
+    let theme = active();
+    if theme.background == Color::Reset {
+        return;
+    }
+    for cell in buffer.content.iter_mut() {
+        if cell.bg == Color::Reset {
+            cell.set_bg(theme.background);
+        }
+        if cell.fg == Color::Reset {
+            cell.set_fg(theme.foreground);
+        }
+    }
+}
 
 pub fn status_style(status: &HealthStatus) -> Style {
     match status {
-        HealthStatus::Critical => Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        HealthStatus::Warning => Style::default().fg(Color::Yellow),
-        HealthStatus::Elevated => Style::default().fg(Color::Cyan),
-        HealthStatus::Healthy => Style::default().fg(Color::Green),
+        HealthStatus::Critical => {
+            Style::default().fg(active().critical).add_modifier(Modifier::BOLD)
+        }
+        HealthStatus::Warning => Style::default().fg(active().warning),
+        HealthStatus::Elevated => Style::default().fg(active().elevated),
+        HealthStatus::Healthy => Style::default().fg(active().healthy),
     }
 }
 
@@ -37,9 +151,9 @@ pub fn status_icon(status: &HealthStatus) -> &'static str {
 
 pub fn severity_color(severity: IncidentSeverity) -> Color {
     match severity {
-        IncidentSeverity::Critical => Color::Red,
-        IncidentSeverity::Warning => Color::Yellow,
-        IncidentSeverity::Elevated => Color::Cyan,
+        IncidentSeverity::Critical => active().critical,
+        IncidentSeverity::Warning => active().warning,
+        IncidentSeverity::Elevated => active().elevated,
     }
 }
 
@@ -52,12 +166,13 @@ pub fn severity_icon(severity: IncidentSeverity) -> &'static str {
 }
 
 pub fn grade_style(grade: char) -> Style {
+    let theme = active();
     match grade {
-        'A' => Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
-        'B' => Style::default().fg(Color::Green),
-        'C' => Style::default().fg(Color::Yellow),
-        'D' => Style::default().fg(Color::Red),
-        _ => Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        'A' => Style::default().fg(theme.grade_good).add_modifier(Modifier::BOLD),
+        'B' => Style::default().fg(theme.grade_good),
+        'C' => Style::default().fg(theme.grade_fair),
+        'D' => Style::default().fg(theme.grade_poor),
+        _ => Style::default().fg(theme.grade_poor).add_modifier(Modifier::BOLD),
     }
 }
 
@@ -85,190 +200,138 @@ pub fn score_bar_color(score: u8) -> Color {
 }
 
 pub fn focused_border_style() -> Style {
-    Style::default().fg(Color::Cyan)
+    Style::default().fg(active().focused_border)
 }
 
 pub fn normal_border_style() -> Style {
-    Style::default().fg(Color::DarkGray)
+    Style::default().fg(active().border)
 }
 
 pub fn header_style() -> Style {
-    Style::default().add_modifier(Modifier::BOLD)
+    let style = Style::default().add_modifier(Modifier::BOLD);
+    match active().header {
+        Color::Reset => style,
+        color => style.fg(color),
+    }
 }
 
-/// Reverse video of the default colors: one uniform highlight that stays
-/// visible with any terminal theme and without color. Resetting the colors
-/// keeps colored cells in the row from turning into a patchwork of
-/// inverted colors when this style is patched over them.
+/// The selected row: one uniform highlight over any colored cells. The
+/// `terminal` theme uses reverse video of the default colors, which stays
+/// visible with any terminal theme and without color.
 pub fn selected_style() -> Style {
-    Style::default()
-        .fg(Color::Reset)
-        .bg(Color::Reset)
-        .add_modifier(Modifier::REVERSED | Modifier::BOLD)
+    let theme = active();
+    let style = Style::default().fg(theme.selection_fg).bg(theme.selection_bg);
+    if theme.selection_bg == Color::Reset {
+        style.add_modifier(Modifier::REVERSED | Modifier::BOLD)
+    } else {
+        style
+    }
 }
 
 /// Color a resource-usage cell by raw percentage (used in pod table CPU/Mem columns)
 pub fn pct_style(pct: u8) -> Style {
+    let theme = active();
     if pct >= RESOURCE_PRESSURE_PCT {
-        Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
+        Style::default().fg(theme.critical).add_modifier(Modifier::BOLD)
     } else if pct >= GRADE_B_THRESHOLD {
-        Style::default().fg(Color::Yellow)
+        Style::default().fg(theme.warning)
     } else if pct >= GRADE_C_THRESHOLD {
-        Style::default().fg(Color::Cyan)
+        Style::default().fg(theme.elevated)
     } else {
-        Style::default().fg(Color::Green)
+        Style::default().fg(theme.healthy)
     }
 }
 
 pub fn heat_color(pct: u8) -> Color {
+    let heat = active().heat;
     match pct {
-        0..=30 => Color::Rgb(61, 214, 208),
-        31..=55 => Color::Rgb(115, 226, 122),
-        56..=70 => Color::Rgb(244, 208, 63),
-        71..=84 => Color::Rgb(255, 159, 67),
-        _ => Color::Rgb(255, 99, 72),
+        0..=30 => heat[0],
+        31..=55 => heat[1],
+        56..=70 => heat[2],
+        71..=84 => heat[3],
+        _ => heat[4],
     }
 }
 
 /// Score colour, banded by the same thresholds as the letter grade so the bar
 /// always matches `grade_style`.
 pub fn health_color(score: u8) -> Color {
+    let theme = active();
     if score >= GRADE_B_THRESHOLD {
-        Color::Green
+        theme.grade_good
     } else if score >= GRADE_C_THRESHOLD {
-        Color::Yellow
+        theme.grade_fair
     } else {
-        Color::Red
+        theme.grade_poor
     }
 }
 
-/// Pre-computed utilization gradient colors for common widths (up to 50)
-/// This avoids recalculating colors on every render
-const MAX_CACHED_WIDTH: usize = 50;
-
-fn precompute_utilization_colors() -> [[Color; MAX_CACHED_WIDTH]; MAX_CACHED_WIDTH] {
-    let mut cache = [[Color::Rgb(0, 0, 0); MAX_CACHED_WIDTH]; MAX_CACHED_WIDTH];
-
-    for width in 1..=MAX_CACHED_WIDTH {
-        for (step, cache_entry) in cache[width - 1].iter_mut().enumerate().take(width) {
-            *cache_entry = compute_utilization_gradient_color(step, width);
-        }
-    }
-
-    cache
-}
-
-fn compute_utilization_gradient_color(step: usize, total_steps: usize) -> Color {
-    if total_steps <= 1 {
-        return Color::Rgb(61, 214, 208);
-    }
-
-    let ramp =
-        [(61u8, 214u8, 208u8), (115, 226, 122), (244, 208, 63), (255, 159, 67), (255, 99, 72)];
-    let scaled = step as f32 / (total_steps - 1) as f32;
-    let segment = (scaled * (ramp.len() - 1) as f32).floor() as usize;
-    let segment = segment.min(ramp.len() - 2);
-    let local = scaled * (ramp.len() - 1) as f32 - segment as f32;
-    let (r1, g1, b1) = ramp[segment];
-    let (r2, g2, b2) = ramp[segment + 1];
-
-    Color::Rgb(
-        (r1 as f32 + (r2 as f32 - r1 as f32) * local).round() as u8,
-        (g1 as f32 + (g2 as f32 - g1 as f32) * local).round() as u8,
-        (b1 as f32 + (b2 as f32 - b1 as f32) * local).round() as u8,
-    )
+/// The color at `step` of `total_steps` along an evenly spaced ramp.
+fn ramp_color(ramp: [Color; 5], step: usize, total_steps: usize) -> Color {
+    let scaled = step as f32 / (total_steps.max(2) - 1) as f32 * (ramp.len() - 1) as f32;
+    let segment = (scaled.floor() as usize).min(ramp.len() - 2);
+    let local = scaled - segment as f32;
+    let (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) = (ramp[segment], ramp[segment + 1])
+    else {
+        return ramp[segment];
+    };
+    let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * local).round() as u8;
+    Color::Rgb(mix(r1, r2), mix(g1, g2), mix(b1, b2))
 }
 
 pub fn utilization_gradient_color(step: usize, total_steps: usize) -> Color {
-    // Use cached values for common widths
-    if total_steps <= MAX_CACHED_WIDTH && step < total_steps {
-        static CACHE: std::sync::OnceLock<[[Color; MAX_CACHED_WIDTH]; MAX_CACHED_WIDTH]> =
-            std::sync::OnceLock::new();
-        let cache = CACHE.get_or_init(precompute_utilization_colors);
-        return cache[total_steps - 1][step];
-    }
-
-    compute_utilization_gradient_color(step, total_steps)
-}
-
-fn precompute_health_colors() -> [[Color; MAX_CACHED_WIDTH]; MAX_CACHED_WIDTH] {
-    let mut cache = [[Color::Rgb(0, 0, 0); MAX_CACHED_WIDTH]; MAX_CACHED_WIDTH];
-
-    for width in 1..=MAX_CACHED_WIDTH {
-        for (step, cache_entry) in cache[width - 1].iter_mut().enumerate().take(width) {
-            *cache_entry = compute_health_gradient_color(step, width);
-        }
-    }
-
-    cache
-}
-
-fn compute_health_gradient_color(step: usize, total_steps: usize) -> Color {
+    let heat = active().heat;
     if total_steps <= 1 {
-        return health_color(100);
+        return heat[0];
     }
-
-    let ramp = [(220u8, 38u8, 38u8), (249, 115, 22), (234, 179, 8), (132, 204, 22), (22, 163, 74)];
-    let scaled = step as f32 / (total_steps - 1) as f32;
-    let segment = (scaled * (ramp.len() - 1) as f32).floor() as usize;
-    let segment = segment.min(ramp.len() - 2);
-    let local = scaled * (ramp.len() - 1) as f32 - segment as f32;
-    let (r1, g1, b1) = ramp[segment];
-    let (r2, g2, b2) = ramp[segment + 1];
-
-    Color::Rgb(
-        (r1 as f32 + (r2 as f32 - r1 as f32) * local).round() as u8,
-        (g1 as f32 + (g2 as f32 - g1 as f32) * local).round() as u8,
-        (b1 as f32 + (b2 as f32 - b1 as f32) * local).round() as u8,
-    )
+    ramp_color(heat, step, total_steps)
 }
 
 pub fn health_gradient_color(step: usize, total_steps: usize) -> Color {
-    // Use cached values for common widths
-    if total_steps <= MAX_CACHED_WIDTH && step < total_steps {
-        static CACHE: std::sync::OnceLock<[[Color; MAX_CACHED_WIDTH]; MAX_CACHED_WIDTH]> =
-            std::sync::OnceLock::new();
-        let cache = CACHE.get_or_init(precompute_health_colors);
-        return cache[total_steps - 1][step];
+    if total_steps <= 1 {
+        return health_color(100);
     }
+    ramp_color(active().health, step, total_steps)
+}
 
-    compute_health_gradient_color(step, total_steps)
+pub fn muted_style() -> Style {
+    Style::default().fg(active().muted)
 }
 
 pub fn gradient_bar(pct: u8, width: usize) -> Line<'static> {
     // Use saturating multiplication to prevent overflow
     let filled = ((pct as usize).saturating_mul(width) / 100).min(width);
     let mut spans = Vec::with_capacity(width + 2);
-    spans.push(Span::styled("[", Style::default().fg(Color::DarkGray)));
+    spans.push(Span::styled("[", muted_style()));
 
     for idx in 0..width {
         let span = if idx < filled {
             Span::styled("█", Style::default().fg(utilization_gradient_color(idx, width)))
         } else {
-            Span::styled("░", Style::default().fg(Color::DarkGray))
+            Span::styled("░", muted_style())
         };
         spans.push(span);
     }
 
-    spans.push(Span::styled("]", Style::default().fg(Color::DarkGray)));
+    spans.push(Span::styled("]", muted_style()));
     Line::from(spans)
 }
 
 pub fn health_bar(score: u8, width: usize) -> Line<'static> {
     let filled = ((score as usize).saturating_mul(width) / 100).min(width);
     let mut spans = Vec::with_capacity(width + 2);
-    spans.push(Span::styled("[", Style::default().fg(Color::DarkGray)));
+    spans.push(Span::styled("[", muted_style()));
 
     for idx in 0..width {
         let span = if idx < filled {
             Span::styled("█", Style::default().fg(health_gradient_color(idx, width)))
         } else {
-            Span::styled("░", Style::default().fg(Color::DarkGray))
+            Span::styled("░", muted_style())
         };
         spans.push(span);
     }
 
-    spans.push(Span::styled("]", Style::default().fg(Color::DarkGray)));
+    spans.push(Span::styled("]", muted_style()));
     Line::from(spans)
 }
 
@@ -289,7 +352,7 @@ pub fn sparkline(history: Option<&Vec<u8>>, width: usize) -> Line<'static> {
     // Pre-calculate padding needed for O(n) instead of O(n²)
     let padding_needed = width.saturating_sub(visible.len());
     for _ in 0..padding_needed {
-        spans.push(Span::styled("·", Style::default().fg(Color::DarkGray)));
+        spans.push(Span::styled("·", muted_style()));
     }
 
     for &pct in visible {
@@ -304,7 +367,7 @@ pub fn sparkline(history: Option<&Vec<u8>>, width: usize) -> Line<'static> {
 }
 
 fn placeholder_sparkline(width: usize) -> Line<'static> {
-    Line::from(vec![Span::styled("·".repeat(width), Style::default().fg(Color::DarkGray))])
+    Line::from(vec![Span::styled("·".repeat(width), muted_style())])
 }
 
 pub fn log_level_style(line: &str) -> Style {
@@ -313,9 +376,9 @@ pub fn log_level_style(line: &str) -> Style {
         || line_upper.contains("FATAL")
         || line_upper.contains("CRITICAL")
     {
-        Style::default().fg(Color::Red)
+        Style::default().fg(active().log_error)
     } else if line_upper.contains("WARN") {
-        Style::default().fg(Color::Yellow)
+        Style::default().fg(active().log_warn)
     } else {
         Style::default()
     }

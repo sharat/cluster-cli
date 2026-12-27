@@ -68,6 +68,7 @@ sha2 = "0.11"
 
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+terminal-colorsaurus = "1"
 
 [profile.release]
 opt-level = "z"
