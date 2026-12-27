@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Summarize logs as patterns with `cluster logs <pod> --patterns` or across a workload with `--workload deploy/<name>`, with counts, levels, examples and `--json`; also available as the `log_patterns` MCP tool
+- Mark log patterns that are new with `--new-since <time|duration>` or `--since-deploy`
+- Extract trace IDs from logs and link them to a tracing UI with `[logs] trace_url_template`
 - Experimental GPUI desktop app (`just desktop`) that watches every kubeconfig context at once, with a fleet overview, cluster detail, pod detail with live logs, namespace picker, and desktop notifications for new incidents and grade drops; supports an all-namespaces view and large fleets
 - Stream pod, node, and event changes between refreshes with read-only `kubectl get --watch`, so crash loops and new pods appear within a second instead of at the next refresh; disable with `--no-watch` or `watch = false`
 - Add cluster-wide health checks to the incident queue and score: unavailable APIServices, failed PersistentVolumes, namespaces stuck terminating, and admission webhooks that cannot be reached

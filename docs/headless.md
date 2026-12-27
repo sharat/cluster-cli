@@ -376,6 +376,73 @@ cluster logs worker-0 -c log-shipper --tail 200
 2026-10-14T06:30:17.789Z Listening on port 8080
 ```
 
+### Log patterns
+
+`--patterns` summarizes logs instead of printing them: lines that differ only in variables (timestamps, IDs, addresses, numbers, durations, pod-name hashes) are grouped into one template with `<*>` placeholders.
+
+```bash
+# One pod
+cluster logs api-6d4f9-x2k --patterns --tail 2000
+
+# All pods of a workload (implies --patterns)
+cluster logs --workload deploy/api -n production --tail 1000
+
+# What is new in the last 15 minutes, or since the latest rollout?
+cluster logs --workload deploy/api --new-since 15m
+cluster logs --workload deploy/api --since-deploy --top 10 --json
+```
+
+| Flag | Value | Description |
+|------|-------|-------------|
+| `--patterns` | flag | Summarize as patterns |
+| `--workload` | `deploy/<name>`, `sts/<name>`, `ds/<name>` | Read the workload's pods (at most 10, newest first) instead of one pod |
+| `--new-since` | RFC3339 time or duration (`90s`, `15m`, `2h`, `1d`, `1h30m`) | Mark patterns first seen after that time |
+| `--since-deploy` | flag | Use the creation time of the workload's latest ReplicaSet (or ControllerRevision) as the cutoff |
+| `--top` | `<N>` | Patterns to show [default: 20] |
+| `--json` | flag | JSON output |
+
+`--tail` applies to each pod (at most 10000 in this mode) and `-c`, `-n` and `--context` work as for streaming. `--follow` cannot be combined with these flags. Without `-c`, `kubectl` picks a pod's default container.
+
+Patterns are ranked with new errors first, then by line count weighted by level (error, warn, info, debug).
+
+**New since a cutoff.** A pattern is new when its first fetched line is after the cutoff. This needs older lines to compare with: if none of the fetched lines is older than the cutoff (`new_since.baseline_lines` is 0), nothing is marked new and `notes` says so. That is usual after a rollout has replaced every pod, because `kubectl logs` cannot read deleted pods. A quiet pattern that last appeared before the `--tail` window also looks new, so raise `--tail` if in doubt. After a rollback Kubernetes reuses an old ReplicaSet, so `--since-deploy` then uses that ReplicaSet's original creation time.
+
+**Trace IDs.** 32-hex trace IDs are picked up from W3C `traceparent` values and `trace_id` / `traceId` / `trace-id` keys (JSON, logfmt, OpenTelemetry). Set [`[logs] trace_url_template`](configuration.md#log-trace-links) to turn them into links.
+
+```json
+{
+  "version": "1.0.0",
+  "data": {
+    "namespace": "production",
+    "total_lines": 2000,
+    "total_patterns": 12,
+    "pods_total": 2,
+    "pods": [{ "name": "api-6d4f9-x2k", "lines": 1000 }],
+    "new_since": {
+      "cutoff": "2026-10-14T06:00:00Z",
+      "source": "deploy",
+      "baseline_lines": 340
+    },
+    "patterns": [
+      {
+        "template": "ERROR payment <*> failed: upstream timeout after <*>",
+        "level": "error",
+        "count": 42,
+        "first_seen": "2026-10-14T06:02:11.512Z",
+        "last_seen": "2026-10-14T06:29:58.001Z",
+        "new": true,
+        "pods": { "api-6d4f9-x2k": 42 },
+        "trace_ids": ["4bf92f3577b34da6a3ce929d0e0e4736"],
+        "trace_url": "https://traces.example.com/trace/4bf92f3577b34da6a3ce929d0e0e4736",
+        "examples": [{ "pod": "api-6d4f9-x2k", "line": "ERROR payment 17 failed: upstream timeout after 30s" }]
+      }
+    ]
+  }
+}
+```
+
+`level` is `error`, `warn`, `info`, `debug` or `unknown`. `examples` holds the first and latest matching line, cut at 300 characters, each with its own `trace_id` and `trace_url` when it has one. `first_seen` and `last_seen` come from Kubernetes timestamps. `notes` and empty fields are omitted.
+
 ## kubectl Context Options
 
 All headless commands accept kubectl context and namespace flags:

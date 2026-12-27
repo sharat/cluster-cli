@@ -299,6 +299,15 @@ The log viewer supports:
 - Log-level-aware coloring
 - A rolling in-memory buffer capped at 1000 lines
 
+### Log patterns (headless and MCP)
+
+`cluster logs --patterns` and the `log_patterns` MCP tool summarize the logs of a pod or a whole Deployment, StatefulSet or DaemonSet:
+
+- Group lines into templates by masking timestamps, IDs, addresses, numbers, durations and pod-name hashes
+- Count, first and last seen, level, examples and per-pod counts for each pattern
+- Mark patterns new since a time, a duration or the latest rollout, when older lines exist to compare with
+- Extract W3C and OpenTelemetry trace IDs and link them through `[logs] trace_url_template`
+
 ## Workload Features
 
 ### Workload summaries

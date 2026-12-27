@@ -61,6 +61,17 @@ Refresh intervals are automatically clamped to safe ranges:
 
 Values outside this range are adjusted to the nearest bound.
 
+## Log Trace Links
+
+`cluster logs --patterns` and the `log_patterns` MCP tool can link trace IDs found in logs to your tracing UI:
+
+```toml
+[logs]
+trace_url_template = "https://traces.example.com/trace/{trace_id}"
+```
+
+The template must contain `{trace_id}`, which is replaced by the URL-encoded trace ID; otherwise it is ignored and the report says so in `notes`. There is no default. `[logs]` is a TOML table, so put it after the top-level settings. cluster-cli only builds the link and never requests it.
+
 ## Command-Line Arguments
 
 Command-line arguments override config file settings.
