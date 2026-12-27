@@ -155,7 +155,7 @@ jobs:
             local want=$1; shift
             local got=0
             "$@" || got=$?
-            echo "exit code: $got (expected $want)"
+            echo "exit code: $got (expected $want)" >&2
             test "$got" -eq "$want"
           }
 
