@@ -428,7 +428,7 @@ All support:
 - Start with `f` (follow mode) for live logs
 - Use `/` to search for errors
 - Press `t` to toggle timestamps when debugging
-- Export with `E` to save logs for later analysis
+- Export with `E` to save logs for later analysis. On Unix, both log and pod CSV exports are created with owner-only permissions (`0600` or stricter).
 
 ### Monitoring Strategies
 

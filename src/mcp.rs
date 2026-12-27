@@ -16,6 +16,70 @@ use crate::json_output::{
 
 const MCP_SERVER_NAME: &str = "cluster-cli";
 const MCP_SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_REQUEST_BYTES: usize = 64 * 1024;
+const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
+fn response_size_error() -> String {
+    format!("MCP response exceeds {MAX_RESPONSE_BYTES} bytes")
+}
+
+#[derive(Default)]
+struct ResponseBuffer(Vec<u8>);
+
+impl Write for ResponseBuffer {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_RESPONSE_BYTES - self.0.len() {
+            return Err(io::Error::new(io::ErrorKind::WriteZero, response_size_error()));
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn tool_text(value: &impl Serialize) -> Result<Value> {
+    let mut buffer = ResponseBuffer::default();
+    if let Err(err) = serde_json::to_writer_pretty(&mut buffer, value) {
+        if err.io_error_kind() == Some(io::ErrorKind::WriteZero) {
+            anyhow::bail!(response_size_error());
+        }
+        return Err(err.into());
+    }
+    Ok(json!({ "content": [{ "type": "text", "text": String::from_utf8(buffer.0)? }] }))
+}
+
+fn optional_string<'a>(arguments: &'a Value, field: &str) -> Result<Option<&'a str>> {
+    arguments
+        .get(field)
+        .map(|value| value.as_str().ok_or_else(|| anyhow::anyhow!("{field} must be a string")))
+        .transpose()
+}
+
+fn pod_name(arguments: &Value) -> Result<&str> {
+    let name = optional_string(arguments, "pod_name")?
+        .ok_or_else(|| anyhow::anyhow!("pod_name is required"))?;
+    collector::validate_pod_name(name)?;
+    Ok(name)
+}
+
+fn log_tail(arguments: &Value) -> Result<u64> {
+    let Some(value) = arguments.get("tail") else {
+        return Ok(collector::DEFAULT_LOG_TAIL);
+    };
+    value
+        .as_u64()
+        .filter(|tail| (collector::MIN_LOG_TAIL..=collector::MAX_LOG_TAIL).contains(tail))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "tail must be an integer from {} to {}",
+                collector::MIN_LOG_TAIL,
+                collector::MAX_LOG_TAIL
+            )
+        })
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct JsonRpcRequest {
@@ -50,24 +114,23 @@ impl ClusterMcpServer {
         Self { config }
     }
 
-    async fn fetch_snapshot(&self, namespace: Option<&str>) -> Result<ClusterSnapshot> {
-        let namespace = namespace
-            .map(String::from)
-            .or_else(|| {
-                if !self.config.namespace.is_empty() {
-                    Some(self.config.namespace.clone())
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_else(|| "default".to_string());
+    fn namespace<'a>(&'a self, requested: Option<&'a str>) -> Result<&'a str> {
+        let namespace = match requested {
+            Some(value) => value,
+            None if self.config.namespace.is_empty() => "default",
+            None => &self.config.namespace,
+        };
+        collector::validate_namespace(namespace)?;
+        Ok(namespace)
+    }
 
+    async fn fetch_snapshot(&self, namespace: &str) -> Result<ClusterSnapshot> {
         let context_name = collector::fetch_current_context().await.ok();
 
         let fetch_result = tokio::try_join!(
             collector::fetch_node_metrics(None),
-            collector::fetch_pod_info(&namespace),
-            collector::fetch_events(&namespace),
+            collector::fetch_pod_info(namespace),
+            collector::fetch_events(namespace),
         )?;
 
         let (nodes_result, pods_result, events) = fetch_result;
@@ -182,7 +245,7 @@ impl ClusterMcpServer {
                             "pod_name": {"type": "string", "description": "Name of the pod"},
                             "namespace": {"type": "string", "description": "Kubernetes namespace"},
                             "container": {"type": "string", "description": "Container name (required if pod has multiple containers)"},
-                            "tail": {"type": "integer", "description": "Number of lines to fetch from the end", "default": 100, "minimum": 1, "maximum": 10000}
+                            "tail": {"type": "integer", "description": "Number of lines to fetch from the end", "default": collector::DEFAULT_LOG_TAIL, "minimum": collector::MIN_LOG_TAIL, "maximum": collector::MAX_LOG_TAIL}
                         },
                         "required": ["pod_name"]
                     }
@@ -209,55 +272,36 @@ impl ClusterMcpServer {
         })
     }
 
-    async fn handle_call_tool(&self, name: &str, arguments: Value) -> Result<Value> {
-        let namespace = arguments.get("namespace").and_then(|v| v.as_str());
-        let verbose = arguments.get("verbose").and_then(|v| v.as_bool()).unwrap_or(false);
+    async fn handle_call_tool(&self, name: &str, arguments: &Value) -> Result<Value> {
+        anyhow::ensure!(arguments.is_object(), "tool arguments must be an object");
+        let requested_namespace = optional_string(arguments, "namespace")?;
+        let namespace = || self.namespace(requested_namespace);
+        let verbose = arguments.get("verbose").and_then(Value::as_bool).unwrap_or(false);
 
         match name {
             "get_cluster_health" => {
+                let namespace = namespace()?;
                 let snapshot = self.fetch_snapshot(namespace).await?;
-                let ns = namespace.unwrap_or(&self.config.namespace);
-                let output = build_health_output(&snapshot, ns, verbose);
-                let json_output = JsonOutput::new(output);
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&json_output)?
-                    }]
-                }))
+                let output = build_health_output(&snapshot, namespace, verbose);
+                tool_text(&JsonOutput::new(output))
             }
 
             "list_incidents" => {
-                let snapshot = self.fetch_snapshot(namespace).await?;
+                let snapshot = self.fetch_snapshot(namespace()?).await?;
                 let output = build_incidents_output(&snapshot, verbose);
-                let json_output = JsonOutput::new(output);
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&json_output)?
-                    }]
-                }))
+                tool_text(&JsonOutput::new(output))
             }
 
             "list_pods" => {
-                let snapshot = self.fetch_snapshot(namespace).await?;
+                let snapshot = self.fetch_snapshot(namespace()?).await?;
                 let output = build_pods_output(&snapshot, verbose);
-                let json_output = JsonOutput::new(output);
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&json_output)?
-                    }]
-                }))
+                tool_text(&JsonOutput::new(output))
             }
 
             "describe_pod" => {
-                let pod_name = arguments
-                    .get("pod_name")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| anyhow::anyhow!("pod_name is required"))?;
+                let pod_name = pod_name(arguments)?;
 
-                let snapshot = self.fetch_snapshot(namespace).await?;
+                let snapshot = self.fetch_snapshot(namespace()?).await?;
                 let pod = snapshot
                     .pods
                     .iter()
@@ -278,22 +322,13 @@ impl ClusterMcpServer {
                         .collect(),
                 );
 
-                let json_output = JsonOutput::new(output);
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&json_output)?
-                    }]
-                }))
+                tool_text(&JsonOutput::new(output))
             }
 
             "explain_pod" => {
-                let pod_name = arguments
-                    .get("pod_name")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| anyhow::anyhow!("pod_name is required"))?;
+                let pod_name = pod_name(arguments)?;
 
-                let snapshot = self.fetch_snapshot(namespace).await?;
+                let snapshot = self.fetch_snapshot(namespace()?).await?;
                 let pod = snapshot
                     .pods
                     .iter()
@@ -352,33 +387,16 @@ impl ClusterMcpServer {
                     }
                 });
 
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&result)?
-                    }]
-                }))
+                tool_text(&result)
             }
 
             "get_logs" => {
-                let pod_name = arguments
-                    .get("pod_name")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| anyhow::anyhow!("pod_name is required"))?;
-                let container = arguments.get("container").and_then(|v| v.as_str());
-                let tail = arguments.get("tail").and_then(|v| v.as_u64()).unwrap_or(100) as usize;
-
-                let ns = namespace.unwrap_or(&self.config.namespace);
-                let tail_str = tail.to_string();
-
-                let mut args = vec!["logs", pod_name, "-n", ns, "--tail", &tail_str];
-
-                if let Some(c) = container {
-                    args.push("-c");
-                    args.push(c);
-                }
-
-                let output = collector::run_kubectl_output(&args).await?;
+                let pod_name = pod_name(arguments)?;
+                let container = optional_string(arguments, "container")?;
+                let tail = log_tail(arguments)?;
+                let request =
+                    collector::PodLogRequest::new(namespace()?, pod_name, container, tail)?;
+                let output = collector::fetch_pod_logs(request).await?;
 
                 let result = json!({
                     "version": JSON_SCHEMA_VERSION,
@@ -390,27 +408,19 @@ impl ClusterMcpServer {
                     }
                 });
 
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&result)?
-                    }]
-                }))
+                tool_text(&result)
             }
 
             "list_nodes" => {
-                let snapshot = self.fetch_snapshot(namespace).await?;
+                let snapshot = self.fetch_snapshot(namespace()?).await?;
                 let output = build_nodes_output(&snapshot, verbose);
-                let json_output = JsonOutput::new(output);
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&json_output)?
-                    }]
-                }))
+                tool_text(&JsonOutput::new(output))
             }
 
             "list_contexts" => {
+                if let Some(namespace) = requested_namespace {
+                    collector::validate_namespace(namespace)?;
+                }
                 let contexts_output = collector::fetch_contexts().await?;
                 let current_context = collector::fetch_current_context().await.ok();
 
@@ -422,12 +432,7 @@ impl ClusterMcpServer {
                     }
                 });
 
-                Ok(json!({
-                    "content": [{
-                        "type": "text",
-                        "text": serde_json::to_string_pretty(&result)?
-                    }]
-                }))
+                tool_text(&result)
             }
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),
@@ -435,15 +440,16 @@ impl ClusterMcpServer {
     }
 
     async fn handle_request(&self, req: JsonRpcRequest) -> JsonRpcResponse {
-        let id = req.id.clone();
+        let id = req.id;
 
         let result = match req.method.as_str() {
             "initialize" => Ok(self.handle_initialize()),
             "tools/list" => Ok(self.handle_list_tools()),
             "tools/call" => {
-                let params = req.params.unwrap_or(json!({}));
-                let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+                let params = req.params.unwrap_or(Value::Null);
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let empty = json!({});
+                let arguments = params.get("arguments").unwrap_or(&empty);
 
                 self.handle_call_tool(name, arguments).await
             }
@@ -454,43 +460,105 @@ impl ClusterMcpServer {
             Ok(res) => {
                 JsonRpcResponse { jsonrpc: "2.0".to_string(), id, result: Some(res), error: None }
             }
-            Err(err) => JsonRpcResponse {
-                jsonrpc: "2.0".to_string(),
-                id,
-                result: None,
-                error: Some(JsonRpcError { code: -32000, message: err.to_string() }),
-            },
+            Err(err) => JsonRpcResponse::error(id, -32000, err.to_string()),
         }
+    }
+}
+
+enum RequestLine {
+    Eof,
+    Ready,
+    TooLarge,
+}
+
+fn read_request_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<RequestLine> {
+    line.clear();
+    let mut oversized = false;
+    loop {
+        let available = input.fill_buf()?;
+        if available.is_empty() {
+            return Ok(if oversized {
+                RequestLine::TooLarge
+            } else if line.is_empty() {
+                RequestLine::Eof
+            } else {
+                RequestLine::Ready
+            });
+        }
+
+        let newline = available.iter().position(|&byte| byte == b'\n');
+        let len = newline.unwrap_or(available.len());
+        if len > MAX_REQUEST_BYTES - line.len() {
+            oversized = true;
+        }
+        if !oversized {
+            line.extend_from_slice(&available[..len]);
+        }
+        // Discard the rest of an oversized frame without buffering it, so a
+        // later request can still be read on the same stream.
+        input.consume(len + usize::from(newline.is_some()));
+        if newline.is_some() {
+            return Ok(if oversized { RequestLine::TooLarge } else { RequestLine::Ready });
+        }
+    }
+}
+
+impl JsonRpcResponse {
+    fn error(id: Option<Value>, code: i32, message: impl Into<String>) -> Self {
+        Self {
+            jsonrpc: "2.0".into(),
+            id,
+            result: None,
+            error: Some(JsonRpcError { code, message: message.into() }),
+        }
+    }
+}
+
+fn write_response(output: &mut impl Write, response: JsonRpcResponse) -> Result<()> {
+    let mut buffer = ResponseBuffer::default();
+    if let Err(err) = serde_json::to_writer(&mut buffer, &response) {
+        if err.io_error_kind() != Some(io::ErrorKind::WriteZero) {
+            return Err(err.into());
+        }
+        buffer.0.clear();
+        let error = JsonRpcResponse::error(response.id, -32000, response_size_error());
+        serde_json::to_writer(&mut buffer, &error)?;
+    }
+    output.write_all(&buffer.0)?;
+    output.write_all(b"\n")?;
+    output.flush()?;
+    Ok(())
+}
+
+async fn serve(
+    server: &ClusterMcpServer,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> Result<()> {
+    let mut line = Vec::new();
+    loop {
+        let response = match read_request_line(&mut input, &mut line)? {
+            RequestLine::Eof => return Ok(()),
+            RequestLine::TooLarge => JsonRpcResponse::error(
+                None,
+                -32600,
+                format!("MCP request exceeds {MAX_REQUEST_BYTES} bytes"),
+            ),
+            RequestLine::Ready if line.iter().all(u8::is_ascii_whitespace) => continue,
+            RequestLine::Ready => match serde_json::from_slice(&line) {
+                Ok(request) => server.handle_request(request).await,
+                Err(_) => JsonRpcResponse::error(None, -32700, "Invalid JSON-RPC request"),
+            },
+        };
+        write_response(&mut output, response)?;
     }
 }
 
 pub async fn run_mcp_server(config: Config) -> Result<()> {
     let server = ClusterMcpServer::new(config);
-    let stdin = io::stdin();
-    let mut stdout = io::stdout();
-
     eprintln!("Starting cluster-cli MCP server v{}", MCP_SERVER_VERSION);
-
-    for line in stdin.lock().lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
-        }
-
-        let request: JsonRpcRequest = match serde_json::from_str(&line) {
-            Ok(req) => req,
-            Err(e) => {
-                eprintln!("Failed to parse request: {}", e);
-                continue;
-            }
-        };
-
-        let response = server.handle_request(request).await;
-        let response_str = serde_json::to_string(&response)?;
-
-        writeln!(stdout, "{}", response_str)?;
-        stdout.flush()?;
-    }
-
-    Ok(())
+    serve(&server, io::stdin().lock(), io::stdout().lock()).await
 }
+
+#[cfg(test)]
+mod tests;

@@ -352,8 +352,8 @@ fn render_export_popup(f: &mut Frame, area: Rect, app: &AppState) {
 }
 
 fn render_header(f: &mut Frame, area: Rect, app: &AppState) {
-    let now = chrono::Local::now();
-    let time = now.format("%H:%M:%S").to_string();
+    let now = jiff::ZonedDateTime::now();
+    let time = now.strftime("%H:%M:%S").to_string();
 
     let refresh_info = if let Some(snap) = &app.snapshot {
         let elapsed = snap.fetched_at.elapsed().as_secs();

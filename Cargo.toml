@@ -19,7 +19,7 @@ tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = "0.4"
+jiff = "1.1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 dirs = "7"
@@ -55,7 +55,7 @@ futures = "0.3"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = "0.4"
+jiff.workspace = true
 anyhow = "1"
 
 clap = { version = "4", features = ["derive"] }

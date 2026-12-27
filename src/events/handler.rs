@@ -319,7 +319,7 @@ fn handle_dashboard_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand>
         KeyCode::Char('E') => {
             let cluster_name = app.snapshot.as_ref().and_then(|s| s.context_name.clone());
             let ns = &app.config.namespace;
-            let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            let timestamp = jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S").to_string();
             let filename = match &cluster_name {
                 Some(cluster) => format!("{}-{ns}-{timestamp}.csv", sanitize_filename(cluster)),
                 None => format!("{ns}-{timestamp}.csv"),
@@ -653,7 +653,7 @@ fn handle_pod_detail_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand
             let pod_name =
                 app.current_pod().map(|pod| pod.name.clone()).unwrap_or_else(|| "pod".to_string());
             let container = app.log_container.clone().unwrap_or_else(|| "all".to_string());
-            let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            let timestamp = jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S").to_string();
             app.log_input = format!("{pod_name}-{container}-{timestamp}.log");
             app.log_input_mode = LogInputMode::Export;
         }
