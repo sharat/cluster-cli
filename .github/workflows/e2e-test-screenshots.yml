@@ -295,7 +295,10 @@ jobs:
       
       # Deploys Prometheus after the screenshots, so it cannot change them.
       - name: Test right-sizing with Prometheus
-        run: ./examples/e2e/test-prometheus.sh ./target/release/cluster
+        # The screenshot push above leaves the tree on the e2e-screenshots branch.
+        run: |
+          git checkout --force "$GITHUB_SHA"
+          ./examples/e2e/test-prometheus.sh ./target/release/cluster
 
       - name: Collect cluster state for debugging
         if: failure()
