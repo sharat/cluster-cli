@@ -173,18 +173,17 @@ fn create_timeline_item(entry: &TimelineEntry, selected: bool) -> ListItem<'_> {
 
 fn format_timestamp(timestamp: &str) -> String {
     // Try to parse and format the timestamp
-    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(timestamp) {
-        let now = chrono::Utc::now();
-        let duration = now.signed_duration_since(dt.with_timezone(&chrono::Utc));
+    if let Some((dt, offset)) = crate::data::timestamp::parse_rfc3339_with_offset(timestamp) {
+        let duration = jiff::Timestamp::now().duration_since(dt);
 
-        if duration.num_seconds() < 60 {
-            format!("{}s ago", duration.num_seconds())
-        } else if duration.num_minutes() < 60 {
-            format!("{}m ago", duration.num_minutes())
-        } else if duration.num_hours() < 24 {
-            format!("{}h ago", duration.num_hours())
+        if duration.as_secs() < 60 {
+            format!("{}s ago", duration.as_secs())
+        } else if duration.as_mins() < 60 {
+            format!("{}m ago", duration.as_mins())
+        } else if duration.as_hours() < 24 {
+            format!("{}h ago", duration.as_hours())
         } else {
-            dt.format("%m-%d %H:%M").to_string()
+            dt.to_zoned_datetime(offset.to_time_zone()).strftime("%m-%d %H:%M").to_string()
         }
     } else {
         timestamp.chars().take(16).collect()

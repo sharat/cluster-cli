@@ -86,7 +86,7 @@ fn strip_kubectl_timestamp(line: &str) -> &str {
     let Some((timestamp, content)) = line.split_once(' ') else {
         return line;
     };
-    if chrono::DateTime::parse_from_rfc3339(timestamp).is_ok() { content } else { line }
+    if crate::data::timestamp::parse_rfc3339(timestamp).is_some() { content } else { line }
 }
 
 fn wrapped_line_count(lines: &[Line<'_>], available_width: usize) -> usize {
