@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add `cluster delivery` and the `list_deliveries` MCP tool to show Argo CD Applications, Flux resources and Helm releases, with a severity per item and `not_installed`/`forbidden` reported per source
 - Experimental GPUI desktop app (`just desktop`) that watches every kubeconfig context at once, with a fleet overview, cluster detail, pod detail with live logs, namespace picker, and desktop notifications for new incidents and grade drops; supports an all-namespaces view and large fleets
 - Stream pod, node, and event changes between refreshes with read-only `kubectl get --watch`, so crash loops and new pods appear within a second instead of at the next refresh; disable with `--no-watch` or `watch = false`
 - Add cluster-wide health checks to the incident queue and score: unavailable APIServices, failed PersistentVolumes, namespaces stuck terminating, and admission webhooks that cannot be reached
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Run `kubectl get --watch` through the shared kubectl setup so user kuberc preferences stay disabled and live streams count toward the process cap
 
 ### Security
+- Reject any `kubectl get` of Secrets that could return their data; Helm releases are listed from names and labels only
 - Update `rustls-webpki`, `webpki-root-certs` and `url` to fix RUSTSEC-2026-0382, RUSTSEC-2026-0383 and RUSTSEC-2026-0592
 
 ## [0.4.0] - 2026-10-14

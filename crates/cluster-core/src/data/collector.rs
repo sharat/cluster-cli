@@ -238,7 +238,7 @@ const VALUE_FLAGS: &[&str] = &[
 ];
 
 /// Refuse any `get` that could hand Secret data to this process. A plain table
-/// listing only receives names, types, counts and labels from the API server,
+/// listing only receives columns and object metadata from the API server,
 /// so Secrets may be listed that way and no other.
 fn ensure_no_secret_data(args: &[&str]) -> Result<()> {
     let ["get", rest @ ..] = args else {

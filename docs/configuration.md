@@ -265,6 +265,12 @@ cluster-cli does not store, transmit, or log:
 
 It relies entirely on kubectl's existing configuration.
 
+### Secret data is never read
+
+To list Helm releases, `cluster delivery` asks kubectl for the plain table of Helm's Secrets (`kubectl get secrets -l owner=helm -L status,modifiedAt,createdAt`). The API server answers a table request with the printed columns and object metadata only, so release payloads are never sent, decoded or stored.
+
+The kubectl whitelist enforces this: any `get` of Secrets that asks for `json`, `yaml`, `jsonpath`, a template, sorting (which makes kubectl fetch whole objects), or custom columns other than names, namespaces, creation time and labels is rejected before kubectl runs. This also applies to `crd_checks`: listing `secrets` there is refused.
+
 ### Read-Only Operation
 
 All kubectl commands are whitelisted to read-only operations:

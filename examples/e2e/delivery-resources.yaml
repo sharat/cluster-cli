@@ -1,0 +1,31 @@
+# Custom resources for the delivery end-to-end test. Only the CRDs are
+# installed, no controllers, so the test writes each status by hand.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: healthy-web
+  namespace: argocd
+spec:
+  project: default
+  destination: {server: "https://kubernetes.default.svc", namespace: default}
+  source: {repoURL: "https://github.com/example/deploy.git", path: web, targetRevision: main}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: broken-api
+  namespace: argocd
+spec:
+  project: default
+  destination: {server: "https://kubernetes.default.svc", namespace: default}
+  source: {repoURL: "https://github.com/example/deploy.git", path: api, targetRevision: main}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra
+  namespace: flux-system
+spec:
+  interval: 10m
+  prune: false
+  sourceRef: {kind: GitRepository, name: fleet}

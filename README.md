@@ -28,6 +28,7 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Memory Usage Bars**: Horizontal bar graphs with percentage and absolute values
 - **Incident Queue**: Monitor ranked warning and failure signals built from nodes, pods, events, and cluster-wide checks
 - **Live Updates**: Pod, node, and event changes stream in between refreshes via read-only `kubectl get --watch`
+- **Delivery Visibility**: `cluster delivery` reports Argo CD Applications, Flux resources and Helm releases with sync, health and failure state, without reading Secret data
 - **Cluster-Wide Checks**: Flags unavailable APIServices (which break `kubectl top` and HPAs), failed PersistentVolumes, namespaces stuck terminating, and unreachable admission webhooks
 - **Custom Resource Checks**: Opt-in health checks for custom resources such as cert-manager Certificates, Flux Kustomizations, and Argo CD Applications
 - **Incident Drill-Down**: Press `Enter` on an incident to jump to the related pod, node, or workload when possible
@@ -174,6 +175,9 @@ cluster pods --json --verbose  # Include container details
 # List nodes with metrics and conditions
 cluster nodes --json
 cluster nodes --json --verbose  # Include full condition details
+
+# GitOps and Helm delivery state (Argo CD, Flux, Helm releases)
+cluster delivery --json
 
 # Stream logs from a pod
 cluster logs <pod-name> --tail 100

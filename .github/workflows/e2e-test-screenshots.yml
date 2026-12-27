@@ -355,3 +355,41 @@ jobs:
         if: steps.check_desktop.outputs.has_desktop != 'true'
         run: |
           echo "cluster-desktop crate not found, skipping desktop tests"
+
+  # `cluster delivery` against real Helm releases and Argo CD / Flux CRDs.
+  e2e-delivery:
+    name: E2E Delivery (Argo CD, Flux, Helm)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cluster-cli-delivery
+          wait: 60s
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Build cluster-cli
+        run: cargo build --release
+
+      - name: Test cluster delivery
+        run: ./examples/e2e/test-delivery.sh ./target/release/cluster
+
+      - name: Collect cluster state for debugging
+        if: failure()
+        run: |
+          kubectl get pods,secrets,configmaps -A || true
+          kubectl get applications.argoproj.io,kustomizations.kustomize.toolkit.fluxcd.io -A -o yaml || true

@@ -194,6 +194,16 @@ The app fetches Kubernetes events for the active namespace and uses them to:
 - Infer probe failures in pod detail
 - Attach recent events to workload summaries
 
+## Delivery Features
+
+Available through `cluster delivery` and the `list_deliveries` MCP tool; there is no TUI view yet.
+
+- Argo CD Applications: sync and health status, revision, source, last operation, and the resources that are out of sync or unhealthy
+- Flux Kustomizations, HelmReleases and Git, OCI and Helm repositories: Ready condition, applied and attempted revisions, suspension
+- Helm releases: latest status and revision, stored revision count, chart and app version from workload labels, failed and stuck pending releases
+- Severity per item, and `not_installed` or `forbidden` per source instead of errors
+- Helm Secret data is never read; the kubectl whitelist rejects output formats that would include it
+
 ## Pod Features
 
 ### Pod table
@@ -441,6 +451,7 @@ The current implementation collects:
 - Workload summaries
 - APIServices, PersistentVolumes, and Namespaces (for cluster-wide checks)
 - Custom resources listed in `crd_checks`
+- For `cluster delivery`: Argo CD Applications, Flux resources, Helm storage Secrets and ConfigMaps (names and labels only), and Deployments, StatefulSets and DaemonSets
 
 It also derives additional signals from pod and node payloads, such as:
 

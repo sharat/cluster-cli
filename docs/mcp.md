@@ -443,6 +443,21 @@ Then specify which server to use:
 - "@cluster-prod what's the health?"
 - "@cluster-dev list all pods"
 
+### list_deliveries
+
+List Argo CD Applications, Flux Kustomizations/HelmReleases/sources and Helm releases, each with a severity. Read-only; Helm secret data is never read.
+
+**Parameters**:
+- `source` (string, optional): `argo`, `flux` or `helm`
+- `namespace` (string, optional): defaults to all namespaces
+- `unhealthy_only` (boolean, optional, default `false`): omit healthy items (the `summary` still counts them)
+
+**Returns**: the same `version`/`data` structure as [`cluster delivery --json`](headless.md#cluster-delivery).
+
+**Example prompts**:
+- "Which Argo apps are out of sync?"
+- "Did any Helm release fail?"
+
 ## Security Considerations
 
 ### Read-Only Access
@@ -506,6 +521,17 @@ rules:
   - apiGroups: ["metrics.k8s.io"]
     resources: ["nodes", "pods"]
     verbs: ["get", "list"]
+  # For list_deliveries. Grant `secrets` only if you want Helm releases:
+  # Kubernetes RBAC cannot allow listing Secrets without also allowing reading them.
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["get", "list"]
+  - apiGroups: ["kustomize.toolkit.fluxcd.io", "helm.toolkit.fluxcd.io", "source.toolkit.fluxcd.io"]
+    resources: ["kustomizations", "helmreleases", "gitrepositories", "ocirepositories", "helmrepositories"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["list"]
 ```
 
 ## Troubleshooting
