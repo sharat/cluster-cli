@@ -14,11 +14,12 @@
 //! A failed or errored AnalysisRun raises any non-healthy rollout to
 //! `Critical`.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::data::models::HealthStatus;
 pub use crate::data::models::PodOwner as WorkloadRef;
+use crate::data::timestamp::parse_rfc3339;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProgressiveKind {
@@ -132,7 +133,7 @@ pub struct ProgressiveStatus {
     pub analysis: Option<AnalysisSummary>,
     pub severity: HealthStatus,
     pub message: Option<String>,
-    pub last_transition: Option<DateTime<Utc>>,
+    pub last_transition: Option<Timestamp>,
     /// The controller has not yet observed the latest spec, so `phase`
     /// describes an earlier generation and must not be read as success.
     pub stale: bool,
@@ -417,9 +418,8 @@ pub(crate) fn text(value: &Value, pointer: &str) -> Option<String> {
     value.pointer(pointer).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from)
 }
 
-pub(crate) fn time(value: &Value, pointer: &str) -> Option<DateTime<Utc>> {
-    let raw = value.pointer(pointer)?.as_str()?;
-    DateTime::parse_from_rfc3339(raw).ok().map(|t| t.with_timezone(&Utc))
+pub(crate) fn time(value: &Value, pointer: &str) -> Option<Timestamp> {
+    parse_rfc3339(value.pointer(pointer)?.as_str()?)
 }
 
 fn number(value: &Value, pointer: &str) -> Option<u32> {

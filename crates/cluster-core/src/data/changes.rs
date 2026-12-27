@@ -21,7 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
 pub use crate::data::progressive::WorkloadRef;
@@ -77,7 +77,7 @@ pub enum ChangeSource {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeEvent {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub kind: ChangeKind,
     pub namespace: String,
     /// The changed object. For releases this is the release itself (kind
@@ -104,7 +104,7 @@ pub struct HelmRevision {
     pub name: String,
     pub revision: u32,
     pub status: String,
-    pub modified_at: DateTime<Utc>,
+    pub modified_at: Timestamp,
 }
 
 /// The last sync operation of an Argo CD Application.
@@ -116,7 +116,7 @@ pub struct ArgoSync {
     pub revision: String,
     pub previous_revision: Option<String>,
     /// `status.operationState.finishedAt`
-    pub finished_at: DateTime<Utc>,
+    pub finished_at: Timestamp,
 }
 
 /// State of a Flux Kustomization or HelmRelease.
@@ -130,7 +130,7 @@ pub struct FluxApply {
     pub previous_revision: Option<String>,
     pub ready: bool,
     /// `lastTransitionTime` of the Ready condition.
-    pub transitioned_at: DateTime<Utc>,
+    pub transitioned_at: Timestamp,
 }
 
 /// Changes for Helm revisions, in any order. `from` is the next lower revision
@@ -222,7 +222,7 @@ pub fn flux_changes(applies: &[FluxApply]) -> Vec<ChangeEvent> {
 pub fn progressive_change(
     previous: Option<&ProgressiveStatus>,
     current: &ProgressiveStatus,
-    observed_at: DateTime<Utc>,
+    observed_at: Timestamp,
 ) -> Option<ChangeEvent> {
     let at = match previous {
         Some(p)
@@ -289,7 +289,7 @@ impl ObjectVersion {
 
     /// A change between two observations of one object, timed at the later one.
     /// Note that `resourceVersion` also moves on metadata-only edits.
-    pub fn change_to(&self, next: &Self, observed_at: DateTime<Utc>) -> Option<ChangeEvent> {
+    pub fn change_to(&self, next: &Self, observed_at: Timestamp) -> Option<ChangeEvent> {
         let same_object =
             self.kind == next.kind && self.namespace == next.namespace && self.name == next.name;
         if !same_object || self.resource_version == next.resource_version {
@@ -315,7 +315,7 @@ impl ObjectVersion {
 struct Revision<'a> {
     object: &'a Value,
     number: u64,
-    created: DateTime<Utc>,
+    created: Timestamp,
 }
 
 /// Rollouts of Deployments, Argo Rollouts (from their ReplicaSets),
@@ -384,7 +384,7 @@ pub fn workload_changes(revisions: &Value, events: &Value) -> Vec<ChangeEvent> {
 }
 
 fn revision_change(
-    at: DateTime<Utc>,
+    at: Timestamp,
     namespace: &str,
     workload: WorkloadRef,
     previous: Option<&Revision>,
@@ -460,7 +460,7 @@ fn annotations(object: &Value) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-fn scaled_up_at(events: &Value, namespace: &str, replica_set: &str) -> Option<DateTime<Utc>> {
+fn scaled_up_at(events: &Value, namespace: &str, replica_set: &str) -> Option<Timestamp> {
     let prefix = format!("Scaled up replica set {replica_set} ");
     items(events)
         .iter()
@@ -478,7 +478,7 @@ fn scaled_up_at(events: &Value, namespace: &str, replica_set: &str) -> Option<Da
 pub fn scale_changes(
     events: &Value,
     rollouts: &[ChangeEvent],
-    window: TimeDelta,
+    window: SignedDuration,
 ) -> Vec<ChangeEvent> {
     items(events)
         .iter()
@@ -503,7 +503,7 @@ pub fn scale_changes(
                 r.namespace == namespace
                     && r.workload.name == name
                     && r.workload.kind == "Deployment"
-                    && (at - r.at).abs() <= window
+                    && at.duration_since(r.at).abs() <= window
             });
             (!during_rollout).then(|| ChangeEvent {
                 at,
@@ -519,7 +519,7 @@ pub fn scale_changes(
         .collect()
 }
 
-fn event_time(event: &Value) -> Option<DateTime<Utc>> {
+fn event_time(event: &Value) -> Option<Timestamp> {
     ["/lastTimestamp", "/eventTime", "/metadata/creationTimestamp"]
         .iter()
         .find_map(|p| time(event, p))
@@ -660,7 +660,7 @@ fn transition(from: Option<&str>, to: &str) -> String {
 pub struct Incident {
     pub namespace: String,
     /// When the symptom first appeared.
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     /// e.g. `CrashLoopBackOff`
     pub symptom: String,
     /// The failing object, its owners and any configuration it references.
@@ -677,16 +677,20 @@ pub struct Cause {
 
 /// The changes most likely to have caused `incident`, best first; ties go to
 /// the more recent change. At most [`MAX_CAUSES`].
-pub fn correlate(incident: &Incident, changes: &[ChangeEvent], window: TimeDelta) -> Vec<Cause> {
-    let window_ms = window.num_milliseconds();
+pub fn correlate(
+    incident: &Incident,
+    changes: &[ChangeEvent],
+    window: SignedDuration,
+) -> Vec<Cause> {
+    let window_ms = window.as_millis();
     if window_ms <= 0 {
         return Vec::new();
     }
     let mut causes: Vec<Cause> = changes
         .iter()
         .filter_map(|change| {
-            let age = incident.started_at - change.at;
-            if age < TimeDelta::zero() || age > window {
+            let age = incident.started_at.duration_since(change.at);
+            if age.is_negative() || age > window {
                 return None;
             }
             let same_namespace = change.namespace == incident.namespace;
@@ -695,7 +699,7 @@ pub fn correlate(incident: &Incident, changes: &[ChangeEvent], window: TimeDelta
             if !same_namespace && relation < RELEASE_POINTS {
                 return None;
             }
-            let recency = RECENCY_POINTS * (window_ms - age.num_milliseconds()) / window_ms;
+            let recency = i128::from(RECENCY_POINTS) * (window_ms - age.as_millis()) / window_ms;
             let score = recency as u32
                 + relation
                 + if same_namespace { NAMESPACE_POINTS } else { 0 }
@@ -749,8 +753,8 @@ fn relation_points(incident: &Incident, change: &ChangeEvent) -> u32 {
         .unwrap_or(0)
 }
 
-fn age_label(age: TimeDelta) -> String {
-    let secs = age.num_seconds();
+fn age_label(age: SignedDuration) -> String {
+    let secs = age.as_secs();
     match secs {
         0..60 => format!("{secs}s"),
         60..3600 => format!("{}m", secs / 60),
@@ -762,16 +766,15 @@ fn age_label(age: TimeDelta) -> String {
 mod tests {
     use super::*;
     use crate::data::progressive::{parse_canary, parse_rollout};
+    use crate::data::timestamp::parse_rfc3339;
     use serde_json::json;
 
-    fn at(minute: u32) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(&format!("2026-01-01T10:{minute:02}:00Z"))
-            .unwrap()
-            .with_timezone(&Utc)
+    fn at(minute: u32) -> Timestamp {
+        parse_rfc3339(&format!("2026-01-01T10:{minute:02}:00Z")).unwrap()
     }
 
-    fn window() -> TimeDelta {
-        TimeDelta::seconds(DEFAULT_WINDOW_SECS)
+    fn window() -> SignedDuration {
+        SignedDuration::from_secs(DEFAULT_WINDOW_SECS)
     }
 
     fn change(minute: u32, kind: ChangeKind, namespace: &str, name: &str) -> ChangeEvent {
@@ -874,7 +877,7 @@ mod tests {
         // The window edge itself is included.
         let edge = [change(10, ChangeKind::Image, "shop", "api")];
         assert_eq!(correlate(&incident(vec![]), &edge, window()).len(), 1);
-        assert!(correlate(&incident(vec![]), &edge, TimeDelta::zero()).is_empty());
+        assert!(correlate(&incident(vec![]), &edge, SignedDuration::ZERO).is_empty());
     }
 
     #[test]
@@ -1006,7 +1009,7 @@ mod tests {
         json!({
             "metadata": {
                 "name": format!("api-{revision}"), "namespace": "shop",
-                "creationTimestamp": at(minute).to_rfc3339(),
+                "creationTimestamp": at(minute).to_string(),
                 "annotations": { "deployment.kubernetes.io/revision": revision.to_string() },
                 "ownerReferences": [{ "kind": "Deployment", "name": "api", "controller": true }],
             },
@@ -1047,7 +1050,7 @@ mod tests {
         assert_eq!(without_event.len(), 1);
         let events = json!({ "items": [{
             "involvedObject": { "kind": "Deployment", "name": "api", "namespace": "shop" },
-            "message": "Scaled up replica set api-3 to 1", "lastTimestamp": at(30).to_rfc3339(),
+            "message": "Scaled up replica set api-3 to 1", "lastTimestamp": at(30).to_string(),
         }] });
         let changes = workload_changes(&list, &events);
         assert_eq!(changes[1].at, at(30));
@@ -1059,7 +1062,7 @@ mod tests {
         let revision = |number: u32, image: &str| {
             json!({
                 "metadata": {
-                    "namespace": "shop", "creationTimestamp": at(number).to_rfc3339(),
+                    "namespace": "shop", "creationTimestamp": at(number).to_string(),
                     "ownerReferences": [{ "kind": "StatefulSet", "name": "db" }],
                 },
                 "revision": number,
@@ -1077,7 +1080,7 @@ mod tests {
     fn scale_events_outside_rollouts_become_changes() {
         let event = |minute: u32, message: &str| {
             json!({
-                "reason": "ScalingReplicaSet", "message": message, "lastTimestamp": at(minute).to_rfc3339(),
+                "reason": "ScalingReplicaSet", "message": message, "lastTimestamp": at(minute).to_string(),
                 "involvedObject": { "kind": "Deployment", "name": "api", "namespace": "shop" },
             })
         };
@@ -1115,7 +1118,7 @@ mod tests {
         let canary = parse_canary(&json!({
             "metadata": { "name": "web", "namespace": "shop" },
             "spec": { "targetRef": { "kind": "Deployment", "name": "web" } },
-            "status": { "phase": "Failed", "lastTransitionTime": at(7).to_rfc3339() },
+            "status": { "phase": "Failed", "lastTransitionTime": at(7).to_string() },
         }))
         .unwrap();
         let change = progressive_change(None, &canary, at(9)).unwrap();
