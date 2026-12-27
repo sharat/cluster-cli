@@ -81,6 +81,26 @@ verify_checksum() {
     success "✓ Checksum verified"
 }
 
+# Refuse to overwrite a binary that Homebrew or Cargo manages.
+guard_managed_destination() {
+    local dest="$INSTALL_DIR/$BINARY_NAME"
+    local real_dir target=""
+    real_dir=$(cd -P "$INSTALL_DIR" 2>/dev/null && pwd -P) || real_dir="$INSTALL_DIR"
+    if [ -L "$dest" ]; then
+        target=$(readlink "$dest")
+    fi
+
+    case "$real_dir/ $target" in
+        */Cellar/*) error "$dest is managed by Homebrew. Run: brew upgrade cluster-cli" ;;
+    esac
+
+    # Cargo records what it installed in .crates.toml next to the bin directory
+    if [ -e "$dest" ] && [ "${real_dir##*/}" = "bin" ] &&
+        grep -q '^"cluster-cli ' "${real_dir%/*}/.crates.toml" 2>/dev/null; then
+        error "$dest is managed by Cargo. Run 'cluster --upgrade', or 'cargo uninstall cluster-cli' first"
+    fi
+}
+
 # Main installation
 main() {
     info "Installing cluster-cli..."
@@ -107,11 +127,13 @@ main() {
         if [ "$ARCH" = "aarch64" ]; then
             FILENAME="cluster-aarch64-apple-darwin.tar.gz"
         else
-            error "macOS Intel (x86_64) binaries are not published yet. Build from source with: cargo install cluster-cli"
+            error "macOS Intel (x86_64) binaries are not published yet. Build from source with: cargo install --git https://github.com/$REPO --locked cluster-cli"
         fi
     else
         FILENAME="cluster-x86_64-unknown-linux-gnu.tar.gz"
     fi
+    
+    guard_managed_destination
     
     DOWNLOAD_URL="https://github.com/$REPO/releases/download/$VERSION/$FILENAME"
     CHECKSUM_URL="$DOWNLOAD_URL.sha256"
