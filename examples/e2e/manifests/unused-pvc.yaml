@@ -1,0 +1,26 @@
+# A Bound claim that no pod mounts, for `cluster cost --waste`. kind's default
+# StorageClass only binds once a pod uses the claim, so the volume is static.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: unused-data-pv
+spec:
+  storageClassName: manual
+  capacity:
+    storage: 1Gi
+  accessModes: ["ReadWriteOnce"]
+  hostPath:
+    path: /tmp/unused-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: unused-data
+  namespace: default
+spec:
+  storageClassName: manual
+  volumeName: unused-data-pv
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

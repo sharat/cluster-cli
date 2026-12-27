@@ -12,6 +12,7 @@ use tokio::{sync::mpsc, time::interval};
 
 mod app;
 mod cli;
+mod cost_cmd;
 mod events;
 mod headless;
 mod json_output;
@@ -128,6 +129,9 @@ async fn main() -> Result<()> {
             }
             Commands::Mcp => {
                 return mcp::run_mcp_server(config).await;
+            }
+            Commands::Cost(args) => {
+                return cost_cmd::handle_cost(args, &config).await;
             }
         }
     }

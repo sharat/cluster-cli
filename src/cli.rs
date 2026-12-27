@@ -127,9 +127,12 @@ pub enum Commands {
 
     /// Start an MCP server over stdio
     Mcp,
+
+    /// Estimate costs: priced right-sizing, idle resources and chargeback
+    Cost(crate::cost_cmd::CostArgs),
 }
 
-#[derive(Parser, Clone)]
+#[derive(Parser, Clone, Default)]
 pub struct KubectlOptions {
     /// Kubernetes context to use
     #[arg(long)]

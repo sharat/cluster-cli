@@ -1,5 +1,6 @@
 pub mod checks;
 pub mod collector;
+pub mod cost;
 pub mod diagnosis;
 pub mod fetcher;
 pub mod health;

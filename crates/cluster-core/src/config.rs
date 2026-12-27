@@ -3,6 +3,8 @@ use clap::Args;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+use crate::data::cost::CostConfig;
+
 #[derive(Args, Debug, Default, Clone)]
 pub struct ConfigOverrides {
     /// Kubernetes namespace to monitor
@@ -54,6 +56,9 @@ pub struct Config {
     /// incident queue, e.g. `certificates.cert-manager.io`.
     #[serde(default)]
     pub crd_checks: Vec<String>,
+    /// Price model and OpenCost settings for `cluster cost`.
+    #[serde(default)]
+    pub cost: Option<CostConfig>,
 }
 
 fn default_watch() -> bool {
@@ -70,6 +75,7 @@ impl Default for Config {
             node_pool_filter: None,
             watch: default_watch(),
             crd_checks: Vec::new(),
+            cost: None,
         }
     }
 }

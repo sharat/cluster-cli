@@ -526,7 +526,7 @@ fn secs_until_next_boundary(interval_secs: u64) -> u64 {
     if elapsed_in_window == 0 { interval_secs } else { interval_secs - elapsed_in_window }
 }
 
-fn export_path(path: &str) -> Result<&std::path::Path, String> {
+pub(crate) fn export_path(path: &str) -> Result<&std::path::Path, String> {
     use std::path::{Component, Path};
 
     let candidate = Path::new(path);

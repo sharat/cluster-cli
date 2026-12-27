@@ -293,6 +293,24 @@ jobs:
               console.log('Created new comment');
             }
       
+      - name: Assert cost report
+        run: |
+          kubectl wait --for=jsonpath='{.status.phase}'=Bound --timeout=60s pvc/unused-data
+          # Right-sizing needs a `kubectl top` sample for both idle-api pods.
+          for i in {1..36}; do
+            ./target/release/cluster cost -n default --json --waste > cost.json
+            if jq -e '.data.workloads[] | select(.name == "idle-api")
+                      | .measured_pods == 2 and .reclaimable_monthly > 0' cost.json > /dev/null; then
+              break
+            fi
+            sleep 5
+          done
+          jq . cost.json
+          jq -e '.data.pricing.source == "price model (example defaults)"' cost.json
+          jq -e 'any(.data.workloads[]; .name == "idle-api" and .reclaimable_monthly > 0)' cost.json
+          jq -e 'any(.data.waste[]; .rule == "unmounted-pvc" and .name == "unused-data")' cost.json
+          ./target/release/cluster cost -n default --waste --by namespace
+
       - name: Collect cluster state for debugging
         if: failure()
         run: |
