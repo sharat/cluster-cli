@@ -1,206 +1,111 @@
 # Landing Page Template
 
-Canonical structure and style tokens for `docs/index.html`.
+Canonical structure and design system ("graphite") for `docs/index.html`. When regenerating, edit the existing page and keep what is described here.
+
+## Design principles
+
+A precision instrument: calm, dense, technical. Cool neutral grays, **one** accent (signal teal), and status colors (critical red, warning amber, healthy green) only where they mean status. Status is always a marker (`!!`, `!`, `✓`) as well as a color.
 
 ## Structure
 
 ```
-<!DOCTYPE html>
-<html>
-<head>
-  - Meta tags (charset, viewport, description, keywords)
-  - Canonical URL: https://sharat.github.io/cluster-cli/
-  - Open Graph tags (og:type, og:url, og:title, og:description, og:image)
-  - Twitter Card tags
-  - Inline SVG favicon (⎈)
-  - Geist Sans & Geist Mono fonts from Google Fonts
-  - <style> block (inline CSS)
-</head>
-<body>
-  <header>
-    <nav> logo + links (Features, Install, Keys, Headless, AI Agents, GitHub)
-  </header>
-  
-  <main>
-    <section class="hero">
-      - Title: cluster-cli
-      - Tagline
-      - Install command with copy button
-      - CTA buttons (Download, Documentation)
-    </section>
-    
-    <section id="features">
-      - Features grid (6 cards)
-      - Icons + descriptions
-    </section>
-    
-    <section id="terminal-demo">
-      - Animated terminal mock
-      - Typing effect with commands
-    </section>
-    
-    <section id="install">
-      - Quick install
-      - Build from source
-      - Code blocks with copy buttons
-    </section>
-    
-    <section id="keys">
-      - Navigation keys
-      - Action keys
-      - Pod detail keys
-      - Timeline keys
-      - Grid layout with key badges
-    </section>
-    
-    <section id="headless">
-      - JSON API examples
-      - status, incidents, pods, nodes, logs
-      - CI/CD example
-    </section>
-    
-    <section id="mcp" class="mcp-section">
-      - MCP server introduction
-      - Cursor config
-      - Claude Desktop config
-      - VS Code config
-      - Available tools list
-      - Example queries
-    </section>
-  </main>
-  
-  <footer>
-    - License
-    - Links (GitHub, Docs, Releases, Issues)
-  </footer>
-  
-  <script> inline JavaScript for animations and copy buttons
-</body>
-</html>
+head    meta, Open Graph, favicon, inline mode script (before first paint), fonts, <style>
+header  logo, nav (Features, Install, Keys, Headless, CI/CD, AI Agents, GitHub), Light/Dark/System toggle
+main
+  .hero            tagline, install command + copy, Download/Documentation, physics simulation
+  #features        card grid; the Themes card spans the row and lists theme swatches
+  #terminal-demo   typed terminal mock ending in a `cluster verify` verdict
+  #install         quick install, build from source
+  #keys            navigation, actions, pod detail, timeline
+  #headless        status, incidents, pods/nodes, logs, health check script
+  #cicd            GitHub Actions snippet, exit code table
+  #mcp             LAST: server, client configs, tools, example queries
+footer  license and links
+script  theme toggle, copy buttons, scroll reveal, terminal, simulation
 ```
 
-## Color Tokens
+## Color tokens
 
-### Light Mode (Default)
+Define every color as a custom property. Dark values appear twice (the `prefers-color-scheme` block and `:root[data-theme="dark"]`); keep them identical. Code and terminal panels are dark in both modes and use the `--code-*` tokens.
+
+### Light
 ```css
---gradient-start: #3730a3;  /* indigo-800 */
---gradient-end: #0f766e;    /* teal-700 */
---bg-primary: #ffffff;
---bg-secondary: #f8fafc;    /* slate-50 */
---bg-tertiary: #f1f5f9;     /* slate-100 */
---text-primary: #0f172a;    /* slate-900 */
---text-secondary: #475569;  /* slate-600 */
---text-muted: #64748b;      /* slate-500 */
---border: #e2e8f0;          /* slate-200 */
---accent: #0f766e;          /* teal-700 */
---accent-light: #14b8a6;    /* teal-500 */
---code-bg: #1e293b;         /* slate-800 */
---code-text: #f1f5f9;       /* slate-100 */
---shadow: rgba(0, 0, 0, 0.1);
+--bg: #f5f6f8;
+--surface: #ffffff;
+--surface-2: #eaecf0;
+--text: #14171b;
+--text-2: #3c434c;
+--text-muted: #565e68;
+--line: #d6dae0;
+--line-strong: #78818c;
+--accent: #006a75;
+--accent-hover: #00535c;
+--on-accent: #ffffff;
+--crit: #b01e2b;
+--warn: #855000;
+--ok: #16683a;
+--code-bg: #171a1f;
+--code-text: #e6e9ed;
+--code-muted: #a0a8b3;
+--code-line: #68727e;
+--code-accent: #58d5de;
+--code-ok: #6fdc9d;
+--code-warn: #f2bd5c;
+--shadow: rgba(20, 23, 27, 0.12);
 ```
 
-### Dark Mode (@media prefers-color-scheme: dark)
+### Dark
 ```css
---bg-primary: #0f172a;      /* slate-900 */
---bg-secondary: #1e293b;    /* slate-800 */
---bg-tertiary: #334155;     /* slate-700 */
---text-primary: #f1f5f9;    /* slate-100 */
---text-secondary: #cbd5e1;  /* slate-300 */
---text-muted: #94a3b8;      /* slate-400 */
---border: #334155;          /* slate-700 */
---code-bg: #0f172a;         /* slate-900 */
---code-text: #e2e8f0;       /* slate-200 */
---shadow: rgba(0, 0, 0, 0.3);
+--bg: #0e1013;
+--surface: #15181c;
+--surface-2: #1e2228;
+--text: #eef0f3;
+--text-2: #c2c8d0;
+--text-muted: #969ea9;
+--line: #2b3138;
+--line-strong: #6a737f;
+--accent: #45ced8;
+--accent-hover: #79e0e7;
+--on-accent: #04171a;
+--crit: #ff7d83;
+--warn: #efb24c;
+--ok: #5ccf8e;
+--code-bg: #090b0d;
+--code-text: #e2e6ea;
+--code-muted: #949da8;
+--code-line: #5f6975;
+--code-accent: #58d5de;
+--code-ok: #6fdc9d;
+--code-warn: #f2bd5c;
+--shadow: rgba(0, 0, 0, 0.45);
 ```
+
+`--line` is decorative only. Anything that identifies a control uses `--line-strong` (3:1) or `--code-line` on code panels.
 
 ## Typography
 
-- **Body**: `font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;`
-- **Code**: `font-family: 'Geist Mono', 'Monaco', 'Courier New', monospace;`
-- **Heading sizes**: h1: 3.5rem, h2: 2.5rem, h3: 1.5rem
-- **Line height**: 1.6
+- Geist for text, Geist Mono for code, labels, buttons and data; `font-variant-numeric: tabular-nums` for numbers
+- h1 `clamp(2.4rem, 5.6vw, 3.9rem)`, h2 `clamp(1.75rem, 3.6vw, 2.5rem)`, mono uppercase eyebrow above each h2
+
+## Motion and physics
+
+- Easing: `--spring` (bouncy) and `--spring-soft`, both `linear()` spring curves with `cubic-bezier` fallbacks
+- Scroll reveal: add `class="reveal"`; an IntersectionObserver staggers them. Animate only `transform` and `opacity`. Content is visible without JavaScript
+- Hero simulation (`<canvas id="sim">`): 3 nodes, 18 pods; springs, pod repulsion, damping, pointer push, drag and fling. Semi-implicit Euler at a fixed 1/120 s step, frame `dt` clamped to 0.05 s. A pod periodically fails and is rescheduled; the same story is written below the canvas
+- Pause the simulation and terminal when paused by the user, offscreen or in a hidden tab; keep frame work under 2 ms
+- `prefers-reduced-motion: reduce`: one settled static frame, no reveal movement, terminal shows final text. The hero button then reads "Play motion" so motion stays opt-in
 
 ## Accessibility
 
-- Semantic HTML: `<header>`, `<main>`, `<section>`, `<footer>`
-- ARIA labels: `role="banner"`, `role="navigation"`, `role="main"`, `role="contentinfo"`
-- Focus styles: `outline: 2px solid var(--accent); outline-offset: 2px;`
-- Keyboard navigation: Tab, Enter, Esc
-- Color + text indicators (not color-only)
-- `.sr-only` class for screen reader text
-- `alt` text on all images (if any)
+- Landmarks, skip link, visible focus rings, every control reachable and operable by keyboard
+- Canvas has `role="img"` and an `aria-label`; motion never carries information that is not also text
+- Copy results are announced through `#copy-status`
 
-## Animations
+## Responsive
 
-### Fade In Up
-```css
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-```
-
-### Blink (Terminal Cursor)
-```css
-@keyframes blink {
-  50% { opacity: 0; }
-}
-```
-
-### Reduced Motion
-```css
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-```
-
-## Interactive Elements
-
-### Copy Buttons
-- Position: absolute top-right of code blocks
-- State: default → hover → copied (green)
-- Feedback: "Copy" → "Copied!" for 2 seconds
-
-### Terminal Animation
-- Commands array with typed output
-- Typing speed: 50ms per character
-- Output delay: 100ms per line
-- Cycle through commands with 2s pause
-
-### Smooth Scroll
-- `scroll-behavior: smooth` on html
-- Offset for sticky header (80px)
-
-## Responsive Breakpoints
-
-```css
-@media (max-width: 768px) {
-  .hero h1 { font-size: 2.5rem; }
-  .nav-links { flex-direction: column; }
-  .features-grid { grid-template-columns: 1fr; }
-  .keybindings-grid { grid-template-columns: 1fr; }
-}
-```
-
-## Section Order (Critical)
-
-1. Hero (gradient background)
-2. Features
-3. Terminal Demo
-4. Install
-5. Key Bindings
-6. Headless
-7. **MCP (LAST)** ← Always at the end
+- 900px: hero becomes one column
+- 760px: header stops being sticky and nav links wrap to their own row
+- No horizontal page scroll from 320px up; long code scrolls inside its own block
 
 ## Meta Tags Template
 
@@ -229,20 +134,13 @@ Canonical structure and style tokens for `docs/index.html`.
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>⎈</text></svg>">
 ```
 
-## Contrast Requirements
+## Contrast requirements
 
-All text must meet WCAG AA contrast ratios:
-- **Normal text**: 4.5:1 minimum
-- **Large text** (≥18pt or ≥14pt bold): 3:1 minimum
-- **Interactive elements**: 3:1 minimum
-
-Test with: https://webaim.org/resources/contrastchecker/
+WCAG 2.2 AA in **both** modes: text 4.5:1, large text and UI components 3:1. Recompute every affected token pair with a script when a color changes and put the table in the PR.
 
 ## Notes
 
-- **Self-contained**: All CSS and JS must be inline
-- **External fonts only**: Google Fonts CDN is allowed
-- **No other external dependencies**: No jQuery, Bootstrap, etc.
-- **Relative paths**: All asset links use relative paths (e.g., `./overview.html`, not `/overview.html`)
-- **Single file**: Entire landing page in one HTML file
-- **GitHub Pages compatible**: Works under `/cluster-cli/` path
+- **Self-contained**: all CSS and JS inline; Google Fonts is the only external request
+- **No dependencies**: no frameworks or animation libraries
+- **Single file**, served by GitHub Pages under `/cluster-cli/`
+- Never document a flag, key or tool that does not exist in the code

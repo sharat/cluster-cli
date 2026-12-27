@@ -17,6 +17,13 @@ curl -fsSL https://raw.githubusercontent.com/sharat/cluster-cli/main/install.sh 
 
 This installs to `~/.local/bin` by default (no sudo required) and records the installation method for future upgrades.
 
+If `raw.githubusercontent.com` is unreachable from your network, run the script from a clone instead:
+
+```bash
+git clone --depth 1 https://github.com/sharat/cluster-cli.git
+bash cluster-cli/install.sh
+```
+
 ### Custom Install Directory
 
 ```bash
@@ -32,7 +39,7 @@ The installer will:
 4. Install to the specified directory
 5. Record the install method for `cluster --upgrade`
 
-macOS Intel binaries are not published; build from source or use `cargo install cluster-cli`.
+macOS Intel binaries are not published; build from source or use `cargo install --git https://github.com/sharat/cluster-cli --locked cluster-cli`.
 
 ## Build from Source
 
@@ -103,6 +110,8 @@ cluster --info
 The `--info` flag shows:
 - Version number
 - Installation method
+- Binary path
+- What `--upgrade` will run
 - Config directory location
 
 ## Updating
@@ -113,7 +122,7 @@ The `--info` flag shows:
 cluster --upgrade
 ```
 
-This uses the detected installation method (curl, homebrew, or cargo) to upgrade to the latest release. When the method is unknown, it falls back to the install script.
+This upgrades through the channel the binary was installed with (curl, Homebrew, or Cargo). A binary of unknown origin, such as a manual download outside `~/.local/bin` and `/usr/local/bin`, is left unchanged and you get download instructions. See [Upgrade Management](configuration.md#upgrade-management) for the detection rules.
 
 ### Check for Updates
 
