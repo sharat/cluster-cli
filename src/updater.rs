@@ -312,9 +312,7 @@ impl Updater {
         match self.upgrade_plan(tag) {
             UpgradePlan::Homebrew => self.upgrade_via_homebrew(tag).await,
             UpgradePlan::Cargo { args } => self.upgrade_via_cargo(&args).await,
-            UpgradePlan::InstallScript { install_dir } => {
-                self.upgrade_via_curl(&install_dir).await
-            }
+            UpgradePlan::InstallScript { install_dir } => self.upgrade_via_curl(&install_dir).await,
             UpgradePlan::Manual => Err(anyhow!(self.manual_instructions(tag))),
         }
     }
@@ -532,7 +530,8 @@ mod tests {
     fn each_channel_upgrades_through_itself() {
         use InstallMethod::{Cargo, Curl, Homebrew, Unknown};
         let plan = |method, exe, root| updater(method, exe, root).upgrade_plan("v0.5.0");
-        let cargo = "cargo install --git https://github.com/sharat/cluster-cli --tag v0.5.0 --locked";
+        let cargo =
+            "cargo install --git https://github.com/sharat/cluster-cli --tag v0.5.0 --locked";
 
         assert_eq!(
             plan(Homebrew, "/opt/homebrew/Cellar/cluster-cli/1/bin/cluster", None),
