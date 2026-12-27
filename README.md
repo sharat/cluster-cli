@@ -43,9 +43,10 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Namespace Management**: Interactive namespace selector with color-coded current namespace and pod totals
 - **Built-in Updates**: Check for and install new releases with `--check-update` and `--upgrade`
 - **Cluster Identification**: Connected cluster name highlighted in header
-- **Read-Only by Design**: Only read-only `kubectl` commands are allowed; the app does not persist local state
+- **Read-Only by Design**: Only read-only `kubectl` commands are allowed; the TUI does not persist local state
 - **Filtering**: Search pods by name and switch namespaces interactively
-- **Configurable**: Adjust refresh rates, namespaces, and node pool filters
+- **Themes**: Built-in dark and light themes, an `auto` mode that follows the terminal background, a live-preview picker (`C`), and Ghostty/iTerm2 color scheme import ([palette credits](THEMES.md))
+- **Configurable**: Adjust refresh rates, namespaces, node pool filters, and themes
 
 ## Screenshot
 
@@ -113,6 +114,7 @@ Options:
       --no-watch                              Disable live kubectl --watch updates; only poll on the refresh interval
       --check-update                          Check for a newer release without installing it
       --upgrade                               Upgrade using the detected install method
+      --theme <NAME>                          Color theme, or "auto"
       --no-color                              Draw without colors (also set by NO_COLOR)
       --info                                  Show version, install method, and config directory
   -h, --help                               Print help
@@ -141,6 +143,11 @@ cluster --check-update
 
 # Show version and installation details
 cluster --info
+
+# Pick a theme, list themes, or import a Ghostty/iTerm2 color scheme
+cluster --theme auto
+cluster theme list
+cluster theme import MyScheme.itermcolors
 
 # Works with any Kubernetes cluster (AKS, EKS, GKE, minikube, etc.)
 # Just ensure kubectl is configured with the correct context
