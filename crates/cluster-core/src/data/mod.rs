@@ -10,6 +10,7 @@ pub mod progressive;
 pub mod rightsizing;
 pub mod store;
 pub mod timeline;
+pub mod timestamp;
 pub mod watch;
 
 #[cfg(test)]

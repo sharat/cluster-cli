@@ -1,4 +1,4 @@
-use chrono::{DateTime, Local};
+use jiff::tz::TimeZone;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -82,9 +82,9 @@ fn format_incident_timestamp(timestamp: &str) -> String {
         return "--".to_string();
     }
 
-    DateTime::parse_from_rfc3339(timestamp)
-        .map(|ts| ts.with_timezone(&Local).format("%H:%M:%S").to_string())
-        .unwrap_or_else(|_| {
+    crate::data::timestamp::parse_rfc3339(timestamp)
+        .map(|ts| ts.to_zoned_datetime(TimeZone::system()).strftime("%H:%M:%S").to_string())
+        .unwrap_or_else(|| {
             // On parse failure, show truncated timestamp with ellipsis indicator
             let truncated = format::truncate_no_ellipsis(timestamp, 7);
             if timestamp.len() > 7 { format!("{truncated}...") } else { truncated }
