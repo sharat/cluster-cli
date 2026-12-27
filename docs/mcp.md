@@ -314,6 +314,25 @@ List available kubectl contexts and show the current context.
 - "Which context am I using?"
 - "List all clusters"
 
+### get_costs
+
+Estimate monthly allocated, used and reclaimable cost by workload, with chargeback and optionally idle resources.
+
+**Parameters**:
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `namespace` | string | configured, else `default` | Namespace to report on |
+| `all_namespaces` | boolean | `false` | Report on all namespaces |
+| `by` | string | `namespace` | Chargeback grouping: `namespace` or `label=<key>` |
+| `include_waste` | boolean | `false` | Also list idle and wasted resources |
+
+**Returns** the same document as [`cluster cost --json`](headless.md#cluster-cost). Figures are estimates and each names its pricing source. If `opencost_url` is configured, the server also sends the two OpenCost GET requests.
+
+**Example prompts**:
+- "What could we save by right-sizing the shop namespace?"
+- "Break down cost by team label across the cluster"
+
 ## Cursor Configuration
 
 Add to `.cursor/mcp.json` in your workspace, or `~/.cursor/mcp.json` for all workspaces:

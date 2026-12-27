@@ -376,6 +376,122 @@ cluster logs worker-0 -c log-shipper --tail 200
 2026-10-14T06:30:17.789Z Listening on port 8080
 ```
 
+### cluster cost
+
+Estimate what requests cost per month, what usage accounts for, what right-sizing could reclaim, and which resources sit idle. These are estimates from a price model or OpenCost, not your bill.
+
+```bash
+cluster cost                                  # current namespace
+cluster cost -A --waste                       # all namespaces, with idle resources
+cluster cost -A --by label=team --csv costs.csv
+cluster cost --json --cpu-price 0.04 --memory-price 0.005
+```
+
+| Option | Description |
+|---|---|
+| `-n <ns>` / `-A` | One namespace (default) or all |
+| `--by namespace` / `--by label=<key>` | Chargeback grouping; pods without the label go to `unallocated`. The table is printed when `--by` is given |
+| `--waste` | Also look for idle and wasted resources |
+| `--csv <file>` | Write chargeback rows to a new file. Plain filename in the current directory; existing files are not overwritten |
+| `--cpu-price` / `--memory-price` | Price per core-hour and per GiB-hour. Replaces configured base and node-pool prices |
+| `--context <name>` | kubectl context to read (honored by `cost`) |
+| `--json` | JSON output |
+
+#### How costs are computed
+
+- A month is 730 hours.
+- **Allocated**: requests of running pods (and scheduled pending ones) × price.
+- **Used**: usage from one `kubectl top` sample × price. Pods without metrics are left out and noted.
+- **Reclaimable**: what [right-sizing](ui.md) would free × price. Because the sample is a single point in time, check a workload's peaks before lowering requests.
+- Every total names its source: `price model (example defaults)`, `price model (configured)`, or `OpenCost`. The defaults (USD 0.031611 per core-hour, 0.004237 per GiB-hour) are example on-demand prices. Set your own in [`[cost]`](configuration.md#cost-estimates).
+
+#### Waste rules (`--waste`)
+
+| Rule | Flags | Severity |
+|---|---|---|
+| `unmounted-pvc` | Bound PersistentVolumeClaim that no pod references | warning |
+| `idle-pv` | PersistentVolume `Released` (warning) or `Available` (elevated) | warning / elevated |
+| `idle-load-balancer` | LoadBalancer Service with no ready endpoint in its EndpointSlices | warning |
+| `scaled-to-zero` | Deployment or StatefulSet with 0 replicas | elevated |
+| `idle-namespace` | Every running pod measured at 5m CPU or less and little memory, while the namespace requests at least 100m CPU or 256Mi | warning |
+| `lingering-job` | Job that finished or failed more than 7 days ago | elevated |
+| `lingering-pod` | Succeeded or Failed pod more than 7 days old | elevated |
+
+Each finding carries a read-only `kubectl` command to inspect it. `monthly_cost` appears only when `storage_gib_month` or `load_balancer_month` is configured, and is not added to the reclaimable total. A kind that cannot be listed (RBAC) is skipped and noted.
+
+#### Output Structure
+
+```json
+{
+  "version": "1.0.0",
+  "data": {
+    "context": "prod-cluster",
+    "scope": "shop",
+    "currency": "USD",
+    "hours_per_month": 730.0,
+    "pricing": {
+      "source": "price model (example defaults)",
+      "cpu_core_hour": 0.031611,
+      "memory_gib_hour": 0.004237,
+      "node_pool_overrides": []
+    },
+    "totals": {
+      "allocated_monthly": 5.0,
+      "allocated_source": "price model (example defaults)",
+      "used_monthly": 0.0,
+      "used_source": "price model (example defaults)",
+      "reclaimable_monthly": 4.72,
+      "reclaimable_source": "price model (example defaults)"
+    },
+    "workloads": [
+      {
+        "namespace": "shop",
+        "kind": "Deployment",
+        "name": "idle-api",
+        "pods": 1,
+        "measured_pods": 1,
+        "verdict": "over",
+        "allocated_monthly": 5.0,
+        "allocated_source": "price model (example defaults)",
+        "used_monthly": 0.0,
+        "reclaimable_monthly": 4.72,
+        "reclaimable_cpu_millicores": 190,
+        "reclaimable_memory_mb": 112,
+        "suggested_cpu_millicores": 10,
+        "suggested_memory_mb": 16
+      }
+    ],
+    "chargeback": {
+      "by": "namespace",
+      "rows": [
+        {
+          "key": "shop",
+          "pods": 1,
+          "allocated_monthly": 5.0,
+          "allocated_source": "price model (example defaults)",
+          "used_monthly": 0.0,
+          "reclaimable_monthly": 4.72
+        }
+      ]
+    },
+    "waste": [
+      {
+        "rule": "unmounted-pvc",
+        "severity": "warning",
+        "kind": "PersistentVolumeClaim",
+        "namespace": "shop",
+        "name": "unused-data",
+        "detail": "Bound (1Gi) but no pod uses it",
+        "command": "kubectl get pvc unused-data -n shop -o yaml"
+      }
+    ],
+    "notes": ["usage is a single `kubectl top` sample, not a peak over time; check before lowering requests"]
+  }
+}
+```
+
+`waste` is present only with `--waste`; `namespace` is omitted for cluster-scoped findings.
+
 ## kubectl Context Options
 
 All headless commands accept kubectl context and namespace flags:
@@ -393,7 +509,7 @@ cluster pods --json --context dev-cluster -n development
 
 The namespace comes from `-n`/`--namespace`, then the config file `namespace`, then `"default"`. Unlike the TUI, headless commands do not read the namespace from the kubectl context.
 
-**Note**: `--context` is passed to kubectl only by `cluster logs`. `status`, `incidents`, `pods`, and `nodes` accept it but always use the current kubectl context. Set your kubectl context before running them:
+**Note**: `--context` is passed to kubectl only by `cluster logs` and `cluster cost`. `status`, `incidents`, `pods`, and `nodes` accept it but always use the current kubectl context. Set your kubectl context before running them:
 
 ```bash
 kubectl config use-context <context-name>

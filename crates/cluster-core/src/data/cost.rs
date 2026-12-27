@@ -353,8 +353,13 @@ pub async fn fetch_inputs(
 ) -> Result<CostInputs> {
     let (pods, top_output) =
         tokio::join!(collector::list_pods(namespace), collector::top_pods(namespace));
-    let mut inputs = CostInputs { pods: pods?.items, top_output, ..CostInputs::default() };
     let mut notes = Vec::new();
+    // Usage is best-effort: without metrics-server, requests are still priced.
+    let top_output = top_output.unwrap_or_else(|err| {
+        notes.push(format!("metrics unavailable: {err}"));
+        String::new()
+    });
+    let mut inputs = CostInputs { pods: pods?.items, top_output, ..CostInputs::default() };
     if include_nodes {
         inputs.nodes = optional_list(&["get", "nodes", "-o", "json"], &mut notes).await;
     }

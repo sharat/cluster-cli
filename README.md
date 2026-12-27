@@ -25,6 +25,7 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Workload Popup**: Inspect controllers, batch workloads, autoscaling, disruption budgets, networking, and storage with `w`
 - **Pod History**: Visual CPU and memory sparklines in pod detail view
 - **Right-sizing**: Compare each workload's CPU and memory requests with its actual usage, flag over- and under-provisioned workloads, and suggest requests (`u` from the dashboard)
+- **Cost Estimates**: `cluster cost` prices requests, usage and right-sizing savings, finds idle resources, and charges cost back by namespace or label, using your prices, OpenCost, or clearly labelled example defaults
 - **Memory Usage Bars**: Horizontal bar graphs with percentage and absolute values
 - **Incident Queue**: Monitor ranked warning and failure signals built from nodes, pods, events, and cluster-wide checks
 - **Live Updates**: Pod, node, and event changes stream in between refreshes via read-only `kubectl get --watch`
@@ -175,6 +176,10 @@ cluster pods --json --verbose  # Include container details
 cluster nodes --json
 cluster nodes --json --verbose  # Include full condition details
 
+# Estimate monthly cost, savings and idle resources (estimates, not your bill)
+cluster cost --waste
+cluster cost -A --by label=team --json
+
 # Stream logs from a pod
 cluster logs <pod-name> --tail 100
 cluster logs <pod-name> -c <container> --follow
@@ -198,6 +203,7 @@ The server exposes read-only tools over stdio:
 - **describe_pod** - Detailed pod information
 - **explain_pod** - Likely causes for pod issues, each with a suggested next `kubectl` command
 - **get_logs** - Fetch pod logs
+- **get_costs** - Estimated cost, savings, chargeback and idle resources
 - **list_nodes** - Node metrics and conditions
 - **list_contexts** - Available kubectl contexts
 

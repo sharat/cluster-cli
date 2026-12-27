@@ -238,6 +238,12 @@ Sorting happens in the UI layer after filtering, and selection resets to the top
 - The app prompts for a filename and suggests a timestamped name by default
 - The export uses the active namespace and current cluster/context label when available
 
+### Cost estimates (headless and MCP)
+
+- `cluster cost` / `get_costs` report monthly allocated, used and reclaimable cost, each labelled with its source: example default prices, configured prices, or OpenCost
+- Chargeback by namespace or label, with an `unallocated` bucket, and CSV export
+- Idle and waste finder: unmounted PVCs, idle PVs, LoadBalancers without ready endpoints, workloads scaled to 0, idle namespaces, and old finished Jobs and pods
+
 ### Pod detail view
 
 Pressing `Enter` on a selected pod opens a dedicated detail screen with three sections:
