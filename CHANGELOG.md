@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show a "metrics unavailable" warning in the TUI when `kubectl top` fails (e.g. no metrics-server) instead of silently showing empty usage
 
 ### Security
+- Replace unmaintained `chrono` with `jiff` for timestamp handling (RUSTSEC-2026-0543)
+- Validate MCP resource names and bound request, response and log sizes; enforce `get_logs` limits of 1–10,000 lines and 256 KiB
+- Create log and CSV exports with owner-only permissions on Unix
+- Quote temporary paths during installer cleanup, including bundled upgrades
 - Update `rustls-webpki`, `webpki-root-certs` and `url` to fix RUSTSEC-2026-0382, RUSTSEC-2026-0383 and RUSTSEC-2026-0592
 
 ## [0.4.0] - 2026-10-14

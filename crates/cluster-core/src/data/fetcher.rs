@@ -526,8 +526,7 @@ fn aligned_interval(interval_secs: u64) -> tokio::time::Interval {
 }
 
 fn secs_until_next_boundary(interval_secs: u64) -> u64 {
-    let now = chrono::Local::now();
-    let epoch_secs = now.timestamp() as u64;
+    let epoch_secs = super::timestamp::unix_seconds(jiff::Timestamp::now()) as u64;
     let interval_secs = interval_secs.max(1);
     let elapsed_in_window = epoch_secs % interval_secs;
     if elapsed_in_window == 0 { interval_secs } else { interval_secs - elapsed_in_window }
@@ -549,19 +548,27 @@ pub(crate) fn export_path(path: &str) -> Result<&std::path::Path, String> {
     Ok(candidate)
 }
 
-fn write_pods_csv(snapshot: &ClusterSnapshot, path: &str) -> Result<usize, String> {
-    use std::fs::OpenOptions;
-    use std::io::Write;
-
+fn create_export(path: &str) -> Result<std::fs::File, String> {
     let candidate = export_path(path)?;
-    // `create_new` refuses every existing entry, including a symlink. This
-    // prevents a filename inside the working directory from being redirected
-    // to an arbitrary target and avoids overwriting an existing export.
-    let mut file = OpenOptions::new()
+    let mut options = std::fs::OpenOptions::new();
+    // Set permissions at creation, before any sensitive data is written.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    // Refuse existing files and symlinks, including races with another export.
+    options
         .write(true)
         .create_new(true)
         .open(candidate)
-        .map_err(|e| format!("Failed to create export `{path}`: {e}"))?;
+        .map_err(|e| format!("Failed to create export `{path}`: {e}"))
+}
+
+fn write_pods_csv(snapshot: &ClusterSnapshot, path: &str) -> Result<usize, String> {
+    use std::io::Write;
+
+    let mut file = create_export(path)?;
 
     fn format_cpu(millicores: u64) -> String {
         if millicores == 0 {
@@ -631,15 +638,9 @@ fn write_pods_csv(snapshot: &ClusterSnapshot, path: &str) -> Result<usize, Strin
 }
 
 fn write_log_file(lines: &[String], path: &str) -> Result<usize, String> {
-    use std::fs::OpenOptions;
     use std::io::Write;
 
-    let candidate = export_path(path)?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(candidate)
-        .map_err(|e| format!("Failed to create export `{path}`: {e}"))?;
+    let mut file = create_export(path)?;
 
     for line in lines {
         writeln!(file, "{line}").map_err(|e| e.to_string())?;
@@ -828,6 +829,26 @@ mod tests {
             event_cache_key(Some("cluster-a"), "default"),
             event_cache_key(Some("cluster-a"), "payments")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exports_are_private_and_never_overwritten() {
+        use std::os::unix::fs::PermissionsExt;
+
+        for extension in ["log", "csv"] {
+            let path = format!(".export-test-{}.{extension}", std::process::id());
+            if extension == "log" {
+                write_log_file(&["private".into()], &path).unwrap();
+            } else {
+                write_pods_csv(&empty_snapshot(), &path).unwrap();
+            }
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            let overwrite = super::create_export(&path);
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(mode & 0o077, 0);
+            assert!(overwrite.is_err());
+        }
     }
 
     #[test]
