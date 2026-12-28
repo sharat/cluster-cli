@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add a TUI Delivery view (`D`) with GitOps and Helm tabs, severity markers, and drill-down from unhealthy resources to pod diagnosis
 - Add color themes: built-in dark and light themes alongside the default `terminal` theme, `theme`/`theme_dark`/`theme_light` settings and `--theme`, an `auto` mode that follows the terminal background, and a picker with live preview (`C`); `NO_COLOR` still wins
 - Add custom theme files, `cluster theme list`, and `cluster theme import` for Ghostty and iTerm2 color schemes
 - Experimental GPUI desktop app (`just desktop`) that watches every kubeconfig context at once, with a fleet overview, cluster detail, pod detail with live logs, namespace picker, and desktop notifications for new incidents and grade drops; supports an all-namespaces view and large fleets

@@ -13,6 +13,7 @@ use tokio::{sync::mpsc, time::interval};
 mod app;
 mod cli;
 mod delivery;
+mod delivery_state;
 mod events;
 mod headless;
 mod json_output;

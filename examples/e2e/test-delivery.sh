@@ -58,7 +58,7 @@ kubectl apply -f delivery-resources.yaml
 kubectl patch application healthy-web -n argocd --type merge \
   -p '{"status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"}}}'
 kubectl patch application broken-api -n argocd --type merge \
-  -p '{"status":{"sync":{"status":"OutOfSync"},"health":{"status":"Degraded"}}}'
+  -p '{"status":{"sync":{"status":"OutOfSync"},"health":{"status":"Degraded"},"resources":[{"kind":"Deployment","namespace":"default","name":"demo","status":"OutOfSync","health":{"status":"Degraded","message":"image pull failed"}}]}}'
 kubectl patch kustomization infra -n flux-system --subresource=status --type merge \
   -p '{"status":{"conditions":[{"type":"Ready","status":"False","reason":"BuildFailed","message":"kustomize build failed","lastTransitionTime":"2026-01-01T00:00:00Z"}]}}'
 

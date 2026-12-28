@@ -316,6 +316,7 @@ impl DesktopApp {
             DataEvent::Error(message) => cluster.error = Some(message),
             DataEvent::Namespaces(namespaces) => cluster.namespaces = Some(namespaces),
             DataEvent::LogLine { .. }
+            | DataEvent::Delivery { .. }
             | DataEvent::LogStreamError { .. }
             | DataEvent::ExportResult { .. } => {}
         }

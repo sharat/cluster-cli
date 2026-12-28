@@ -1,3 +1,4 @@
+use crate::delivery_state::DeliveryState;
 use crate::themes::ThemeState;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -17,6 +18,7 @@ pub enum AppView {
     NodeDetail { node_name: String },
     Timeline,
     RightSizing,
+    Delivery,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -186,6 +188,7 @@ pub struct AppState {
     /// Highest (cpu millicores, memory MB) seen per pod this session, used for
     /// right-sizing so a single quiet sample does not understate usage.
     pub pod_peak_usage: HashMap<String, (u64, u64)>,
+    pub delivery: DeliveryState,
 }
 
 #[derive(Debug, Clone)]
@@ -260,6 +263,7 @@ impl AppState {
             pod_memory_history: HashMap::new(),
             pod_cpu_history: HashMap::new(),
             pod_peak_usage: HashMap::new(),
+            delivery: DeliveryState::default(),
         }
     }
 
@@ -370,6 +374,7 @@ impl AppState {
             .and_then(|pod| pod.containers.first())
             .map(|container| container.name.clone());
         self.view = AppView::PodDetail { pod_name };
+        self.delivery.return_from_pod = false;
         self.log_buffer.clear();
         self.detail_scroll = 0;
         self.log_follow = true;

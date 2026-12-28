@@ -321,6 +321,7 @@ Each resource in `crd_checks` is listed in the current namespace. An object is f
 | `Enter` | View selected item details (Pods or Nodes), or drill into the selected incident |
 | `w` | Toggle workload popup |
 | `u` | Open the right-sizing view |
+| `D` | Open the delivery view (Argo CD, Flux, Helm); `Tab` switches GitOps/Helm, `Enter` drills in |
 | `?` | Help: every key and marker (any view) |
 | `s` | Cycle pod sort mode |
 | `E` | Export pods to CSV |

@@ -422,6 +422,44 @@ jobs:
       - name: Test cluster delivery
         run: ./examples/e2e/test-delivery.sh ./target/release/cluster
 
+      - name: Capture the Delivery view
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux librsvg2-bin
+          npm install -g ansi-to-svg || echo "ansi-to-svg install failed"
+          cargo install termshot --locked || echo "termshot install failed, will try alternatives"
+          ./examples/e2e/test-views.sh ./target/release/cluster ./delivery-screenshots delivery
+          ./examples/e2e/convert-screenshots.sh ./delivery-screenshots ./delivery-screenshots
+
+      - name: Upload Delivery screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-delivery-screenshots
+          path: delivery-screenshots/*
+          retention-days: 30
+
+      # Other jobs and PRs push to the same branch, so rebase and retry.
+      - name: Push Delivery screenshots to the screenshot branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_DIR: pr-${{ github.event.pull_request.number }}
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git fetch origin e2e-screenshots
+          git worktree add "$RUNNER_TEMP/shots" origin/e2e-screenshots
+          mkdir -p "$RUNNER_TEMP/shots/$TARGET_DIR"
+          cp delivery-screenshots/*.png "$RUNNER_TEMP/shots/$TARGET_DIR/"
+          cd "$RUNNER_TEMP/shots"
+          git add "$TARGET_DIR"
+          git commit -m "Add delivery screenshots for $TARGET_DIR" || exit 0
+          for attempt in 1 2 3 4 5; do
+            git push origin HEAD:e2e-screenshots && exit 0
+            sleep $((attempt * 3))
+            git pull --rebase origin e2e-screenshots
+          done
+          exit 1
+
       - name: Collect cluster state for debugging
         if: failure()
         run: |

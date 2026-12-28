@@ -60,6 +60,14 @@ pub fn classify_unavailable(message: &str) -> Availability {
     }
 }
 
+/// A workload an item manages, used to find its pods.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct WorkloadRef {
+    pub kind: String,
+    pub namespace: String,
+    pub name: String,
+}
+
 /// An Argo CD managed resource that is out of sync or not healthy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ArgoResource {
@@ -107,6 +115,12 @@ pub struct FluxItem {
     pub suspended: bool,
     /// The source object or repository URL this item is built from.
     pub source: Option<String>,
+    /// From a Kustomization's inventory.
+    #[serde(skip)]
+    pub workloads: Vec<WorkloadRef>,
+    /// The `namespace/name` of the Helm release a HelmRelease manages.
+    #[serde(skip)]
+    pub helm_release: Option<(String, String)>,
     #[serde(serialize_with = "serialize_severity")]
     pub severity: Option<IncidentSeverity>,
 }
@@ -128,6 +142,9 @@ pub struct HelmRelease {
     pub app_version: String,
     pub failed: bool,
     pub stuck_pending: bool,
+    /// The workloads annotated as belonging to the release.
+    #[serde(skip)]
+    pub workloads: Vec<WorkloadRef>,
     #[serde(serialize_with = "serialize_severity")]
     pub severity: Option<IncidentSeverity>,
 }
@@ -311,6 +328,26 @@ fn flux_source(item: &Value) -> Option<String> {
     Some(format!("{}/{}", text(reference, "/kind")?, text(reference, "/name")?))
 }
 
+/// Workloads in a Kustomization's inventory; ids are
+/// `<namespace>_<name>_<group>_<kind>`.
+fn inventory_workloads(item: &Value) -> Vec<WorkloadRef> {
+    item.pointer("/status/inventory/entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let mut parts = entry.get("id")?.as_str()?.split('_');
+            let (namespace, name, _, kind) =
+                (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+            matches!(kind, "Deployment" | "StatefulSet" | "DaemonSet").then(|| WorkloadRef {
+                kind: kind.to_string(),
+                namespace: namespace.to_string(),
+                name: name.to_string(),
+            })
+        })
+        .collect()
+}
+
 pub fn parse_flux_item(item: &Value) -> FluxItem {
     use IncidentSeverity::{Critical, Elevated, Warning};
     let (namespace, name) = name_of(item);
@@ -345,6 +382,9 @@ pub fn parse_flux_item(item: &Value) -> FluxItem {
         applied_revision: flux_applied_revision(item),
         attempted_revision: text(item, "/status/lastAttemptedRevision"),
         source: flux_source(item),
+        workloads: inventory_workloads(item),
+        helm_release: text(item, "/status/history/0/name")
+            .and_then(|name| Some((text(item, "/status/history/0/namespace")?, name))),
         kind,
         namespace,
         name,
@@ -455,6 +495,7 @@ pub fn build_helm_releases(revisions: Vec<HelmRevision>, now: Timestamp) -> Vec<
                 severity: helm_severity(&latest.status),
                 failed: latest.status == "failed",
                 stuck_pending,
+                workloads: Vec::new(),
                 last_modified: latest
                     .modified
                     .and_then(|at| Timestamp::from_second(at).ok())
@@ -500,6 +541,7 @@ pub fn apply_chart_metadata(releases: &mut [HelmRelease], workloads: &[Value]) {
     struct Seen {
         charts: BTreeSet<String>,
         apps: BTreeSet<String>,
+        workloads: BTreeSet<WorkloadRef>,
     }
     let mut seen: BTreeMap<(String, String), Seen> = BTreeMap::new();
     for workload in workloads {
@@ -511,6 +553,12 @@ pub fn apply_chart_metadata(releases: &mut [HelmRelease], workloads: &[Value]) {
             .or_else(|| text(workload, "/metadata/namespace"))
             .unwrap_or_default();
         let entry = seen.entry((namespace, release)).or_default();
+        if let (Some(kind), Some(name)) =
+            (text(workload, "/kind"), text(workload, "/metadata/name"))
+        {
+            let namespace = text(workload, "/metadata/namespace").unwrap_or_default();
+            entry.workloads.insert(WorkloadRef { kind, namespace, name });
+        }
         if let Some(chart) = text(workload, "/metadata/labels/helm.sh~1chart") {
             entry.charts.insert(chart);
         }
@@ -528,6 +576,7 @@ pub fn apply_chart_metadata(releases: &mut [HelmRelease], workloads: &[Value]) {
             release.chart_version = version;
         }
         release.app_version = agreed(&found.apps);
+        release.workloads = found.workloads.iter().cloned().collect();
     }
 }
 
