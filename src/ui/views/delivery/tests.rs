@@ -175,6 +175,10 @@ fn enter_drills_to_pods_and_pod_detail_returns() {
     assert!(detail.contains("image pull failed"), "{detail}");
     assert!(detail.contains("demo-abc"), "{detail}");
     assert!(detail.contains("Diagnosis"), "{detail}");
+    assert!(detail.contains("Likely cause:"), "{detail}");
+    assert!(detail.contains("Next:"), "{detail}");
+    let narrow = text(&mut app, 80, 24);
+    assert!(narrow.contains("demo-abc") && narrow.contains("Likely cause:"), "{narrow}");
 
     let command = press(&mut app, KeyCode::Enter);
     assert!(

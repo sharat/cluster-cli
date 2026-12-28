@@ -17,6 +17,9 @@ use crate::ui::{components, theme};
 /// Below this width the revision and app version columns are dropped.
 const WIDE: u16 = 110;
 
+/// Rows kept under the pod list for the selected pod's diagnosis.
+const DIAGNOSIS_ROWS: u16 = 6;
+
 pub fn render(f: &mut Frame, area: Rect, app: &AppState) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -120,7 +123,7 @@ fn cells(item: Item<'_>) -> [String; 5] {
             ]
         }
         Item::Helm(release) => [
-            format!("rev {}", release.revision),
+            release.revision.to_string(),
             id,
             clean(&format!(
                 "{}{}",
@@ -181,7 +184,7 @@ fn render_list(f: &mut Frame, area: Rect, app: &AppState, snapshot: &DeliverySna
     let helm = tab == DeliveryTab::Helm;
     let mut widths = vec![
         Constraint::Length(4),
-        Constraint::Length(if helm { 7 } else { 14 }),
+        Constraint::Length(if helm { 4 } else { 14 }),
         Constraint::Fill(1),
         Constraint::Length(if helm { 22 } else { 21 }),
     ];
@@ -314,21 +317,14 @@ fn render_detail(
     item: Item<'_>,
 ) {
     let pods = app.delivery_pod_findings();
-    let pod_height = if pods.is_empty() { 0 } else { (pods.len() as u16 + 3).min(area.height / 2) };
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Fill(1), Constraint::Length(pod_height)])
-        .split(area);
-
     let title = clean(&format!(" {} {}/{} ", item.kind(), item.namespace(), item.name()));
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
         .border_style(theme::normal_border_style());
-    let inner = block.inner(chunks[0]);
     let lines = detail_lines(app, snapshot, item, pods.len());
     // Rows after wrapping; word wrap can need one more than the character count.
-    let width = usize::from(inner.width.max(1));
+    let width = usize::from(area.width.saturating_sub(2).max(1));
     let rows: usize = lines
         .iter()
         .map(|line| match line.width() {
@@ -337,7 +333,23 @@ fn render_detail(
         })
         .sum();
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
-    let max = rows.saturating_sub(inner.height as usize);
+    // With pods, the text takes only what it needs and the pods get the rest,
+    // at least half the screen's worth of a short list plus its diagnosis.
+    let pod_min = if pods.is_empty() {
+        0
+    } else {
+        (pods.len() as u16 + 3 + DIAGNOSIS_ROWS).min(area.height / 2)
+    };
+    let text_height = if pods.is_empty() {
+        area.height
+    } else {
+        u16::try_from(rows + 2).unwrap_or(u16::MAX).min(area.height - pod_min)
+    };
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(text_height), Constraint::Fill(1)])
+        .split(area);
+    let max = rows.saturating_sub(usize::from(chunks[0].height.saturating_sub(2)));
     app.delivery.scroll_max.set(max);
     let scroll = app.delivery.scroll.min(max) as u16;
     let block = if max > 0 { block.title_bottom(" PgUp/PgDn scroll ") } else { block };
@@ -352,26 +364,53 @@ fn render_detail(
             Span::raw(if index == cursor { ">" } else { " " }),
             marker(finding.as_ref().map(|f| f.severity)),
         ]);
-        let diagnosis = finding
-            .as_ref()
-            .map_or_else(|| pod.phase.clone(), |f| format!("{}: {}", f.issue, f.likely_cause));
+        let diagnosis = finding.as_ref().map_or(pod.phase.as_str(), |f| f.issue.as_str());
         Row::new(vec![
             Cell::from(gutter),
             Cell::from(clean(&pod.name)),
-            Cell::from(clean(&diagnosis)),
+            Cell::from(clean(diagnosis)),
         ])
     });
-    let table = Table::new(rows, [Constraint::Length(4), Constraint::Fill(2), Constraint::Fill(3)])
+    let block = Block::default()
+        .title(format!(" {} ({}) ", theme::panel_title("Pods", true).trim(), pods.len()))
+        .borders(Borders::ALL)
+        .border_style(theme::focused_border_style());
+    let inner = block.inner(chunks[1]);
+    f.render_widget(block, chunks[1]);
+    let parts = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(pods.len() as u16 + 1), Constraint::Fill(1)])
+        .split(inner);
+    // Leave the diagnosis its rows when the list is long.
+    let table_height = parts[0].height.min(inner.height.saturating_sub(DIAGNOSIS_ROWS).max(2));
+    let table_area = Rect { height: table_height, ..parts[0] };
+    let diagnosis_area =
+        Rect { y: inner.y + table_height, height: inner.height - table_height, ..inner };
+
+    let name_width = pods.iter().map(|(pod, _)| pod.name.len()).max().unwrap_or(0) as u16;
+    let widths = [
+        Constraint::Length(4),
+        Constraint::Length(name_width.clamp(8, inner.width / 2)),
+        Constraint::Fill(1),
+    ];
+    let table = Table::new(rows, widths)
         .header(Row::new(["", "Pod", "Diagnosis"]).style(theme::header_style()))
-        .row_highlight_style(theme::selected_style())
-        .block(
-            Block::default()
-                .title(format!(" {} ({}) ", theme::panel_title("Pods", true).trim(), pods.len()))
-                .borders(Borders::ALL)
-                .border_style(theme::focused_border_style()),
-        );
+        .row_highlight_style(theme::selected_style());
     let mut state = TableState::default().with_selected(Some(cursor));
-    f.render_stateful_widget(table, chunks[1], &mut state);
+    f.render_stateful_widget(table, table_area, &mut state);
+
+    if let Some(finding) = &pods[cursor].1 {
+        let lines = vec![
+            Line::raw(""),
+            Line::raw(clean(&format!(" {}", finding.issue))),
+            Line::raw(clean(&format!(" Likely cause: {}", finding.likely_cause))),
+            Line::styled(
+                clean(&format!(" Next: {}", finding.next_command)),
+                Style::default().fg(theme::active().muted),
+            ),
+        ];
+        f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), diagnosis_area);
+    }
 }
 
 #[cfg(test)]
