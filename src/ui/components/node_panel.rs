@@ -1,7 +1,7 @@
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, ListState},
 };
@@ -40,7 +40,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &AppState) {
                     ),
                     Span::styled(
                         format!(" CPU:{:>3}%  ", node.cpu_pct),
-                        Style::default().fg(Color::Cyan),
+                        Style::default().fg(theme::active().accent),
                     ),
                     Span::styled(
                         format!("Mem:{:>3}% ", node.memory_pct),

@@ -25,11 +25,20 @@ pub fn handle_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
         handle_help_key(app, key);
         return None;
     }
+    if app.overlay == Overlay::ThemePicker {
+        handle_theme_key(app, key);
+        return None;
+    }
     // `?` opens help from any view, unless the key is typed into an input.
     let typing = app.overlay != Overlay::None || app.log_input_mode != LogInputMode::None;
     if key.code == KeyCode::Char('?') && !typing {
         app.overlay = Overlay::Help;
         app.help_scroll = 0;
+        return None;
+    }
+    if key.code == KeyCode::Char('C') && !typing {
+        app.overlay = Overlay::ThemePicker;
+        app.themes.cursor = app.themes.selected;
         return None;
     }
     let view = app.view.clone();
@@ -49,6 +58,24 @@ fn handle_help_key(app: &mut AppState, key: KeyEvent) {
             app.help_scroll = (app.help_scroll + 1).min(app.help_scroll_max.get());
         }
         KeyCode::Char('k') | KeyCode::Up => app.help_scroll = app.help_scroll.saturating_sub(1),
+        _ => {}
+    }
+}
+
+/// Moving previews a theme; Enter keeps it for this session.
+fn handle_theme_key(app: &mut AppState, key: KeyEvent) {
+    match key.code {
+        KeyCode::Enter => {
+            app.themes.selected = app.themes.cursor;
+            app.overlay = Overlay::None;
+        }
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('C') => app.overlay = Overlay::None,
+        KeyCode::Char('j') | KeyCode::Down => {
+            app.themes.cursor = (app.themes.cursor + 1).min(app.themes.catalog.len() - 1);
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            app.themes.cursor = app.themes.cursor.saturating_sub(1);
+        }
         _ => {}
     }
 }
@@ -237,8 +264,8 @@ fn handle_dashboard_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand>
             return None;
         }
 
-        // Help is handled in handle_key before views see the key.
-        Overlay::None | Overlay::Help => {} // fall through to default key handling
+        // Help and the theme picker are handled in handle_key before views see the key.
+        Overlay::None | Overlay::Help | Overlay::ThemePicker => {} // fall through to default key handling
     }
 
     match key.code {
@@ -848,6 +875,40 @@ mod tests {
 
     fn press(app: &mut AppState, code: KeyCode) -> Option<AppCommand> {
         handle_key(app, KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    #[test]
+    fn theme_picker_previews_applies_and_reverts() {
+        let mut app = AppState::new(Config::default());
+        app.view = AppView::Timeline;
+
+        press(&mut app, KeyCode::Char('C'));
+        assert_eq!(app.overlay, Overlay::ThemePicker);
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.themes.shown(true), app.themes.catalog[1].theme, "preview follows");
+        assert_eq!(app.themes.selected, 0, "nothing applied yet");
+
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.overlay, Overlay::None);
+        assert_eq!(app.themes.shown(false), app.themes.catalog[0].theme, "reverted");
+        assert_eq!(app.view, AppView::Timeline, "Esc closes the picker, not the view");
+
+        press(&mut app, KeyCode::Char('C'));
+        assert_eq!(app.themes.cursor, 0, "opens on the applied theme");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!((app.overlay.clone(), app.themes.selected), (Overlay::None, 1));
+    }
+
+    #[test]
+    fn theme_key_is_text_inside_inputs() {
+        let mut app = AppState::new(Config::default());
+        app.overlay = Overlay::NamespaceInput;
+        press(&mut app, KeyCode::Char('C'));
+        assert_eq!(app.overlay, Overlay::NamespaceInput);
+        assert_eq!(app.ns_input, "C");
     }
 
     #[test]

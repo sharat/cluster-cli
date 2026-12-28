@@ -368,13 +368,22 @@ The interface uses consistent color cues for:
 - Warning events
 - Focused and selected panels
 
-Colors are the terminal's named colors, and body text uses its default foreground, so light and dark themes both stay readable.
+With the default `terminal` theme, colors are the terminal's named colors, and body text uses its default foreground, so light and dark terminal themes both stay readable.
+
+### Themes
+
+- Built-in themes: `terminal` (default), `dracula`, `nord`, `catppuccin-mocha`, `catppuccin-latte`, `tokyo-night`, `gruvbox-dark`, `gruvbox-light`, `solarized-dark`, `solarized-light`, `one-dark`, `rose-pine`, `rose-pine-dawn` (credits in `THEMES.md`)
+- Themes other than `terminal` paint their own background and are tested against WCAG contrast minimums
+- `theme` in the config file or `--theme` selects one; `auto` picks `theme_dark` or `theme_light` from the terminal background (OSC 11, then `COLORFGBG`, then dark)
+- `C` opens a picker with live preview from any view; `Enter` applies for the session, `Esc` reverts
+- Custom themes are TOML files in the config directory's `themes` folder
+- `cluster theme list` and `cluster theme import <file>` (Ghostty theme files and XML `.itermcolors`)
 
 ### Accessibility
 
 - Every status also has a text marker: `!!` critical, `!` warning, `~` elevated, `✓` healthy
-- The focused panel title starts with `▶`; the selected row has `>` and reverse video
-- `--no-color` or `NO_COLOR` draws the interface without colors
+- The focused panel title starts with `▶`; the selected row has `>` and a filled highlight (reverse video in the `terminal` theme)
+- `--no-color` or `NO_COLOR` draws the interface without colors, overriding any theme
 - `?` opens a help screen with every key and marker, from any view
 - Screen-reader users can use the headless commands (`cluster status`, `pods`, `nodes`, `incidents`), which print plain text
 

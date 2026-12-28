@@ -52,6 +52,9 @@ assert_running() {
     fi
 }
 
+# Extra capture-pane flags; "-N" keeps the painted cells at the end of each line
+CAPTURE_FLAGS=()
+
 # Function to capture screenshot
 capture_screenshot() {
     local name="$1"
@@ -64,7 +67,7 @@ capture_screenshot() {
     assert_running
     
     # Capture pane content with ANSI codes
-    tmux capture-pane -e -p -t cluster-e2e > "$output_file"
+    tmux capture-pane -e -p ${CAPTURE_FLAGS[@]+"${CAPTURE_FLAGS[@]}"} -t cluster-e2e > "$output_file"
     
     echo "  -> Saved to $output_file"
 }
@@ -185,6 +188,23 @@ for view in "${VIEWS[@]}"; do
             tmux send-keys -t cluster-e2e "NO_COLOR=1 $CLUSTER_BIN" C-m
             sleep "$WAIT_DATA"
             capture_screenshot "08-no-color"
+            ;;
+
+        # Relaunches the app, so keep it after the other views. One dark and
+        # one light built-in theme, each painting its own background.
+        themes)
+            CAPTURE_FLAGS=(-N)
+            number=9
+            for theme in tokyo-night catppuccin-latte; do
+                echo "Relaunching with --theme $theme..."
+                send_keys "q"
+                sleep 1
+                tmux send-keys -t cluster-e2e "clear && $CLUSTER_BIN --theme $theme" C-m
+                sleep "$WAIT_DATA"
+                capture_screenshot "$(printf '%02d' "$number")-theme-$theme"
+                number=$((number + 1))
+            done
+            CAPTURE_FLAGS=()
             ;;
 
         timeline)

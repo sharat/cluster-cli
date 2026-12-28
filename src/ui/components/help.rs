@@ -12,6 +12,7 @@ use crate::app::AppState;
 use crate::ui::theme;
 
 const SECTIONS: &[(&str, &[(&str, &str)])] = &[
+    ("Any view", &[("?", "This help"), ("C", "Pick a color theme")]),
     (
         "Dashboard",
         &[

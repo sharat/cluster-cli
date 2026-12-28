@@ -1,3 +1,4 @@
+use crate::themes::ThemeState;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -73,6 +74,7 @@ impl Panel {
 /// can be shown at a time; using an enum enforces that invariant at compile time.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Overlay {
+    ThemePicker,
     #[default]
     None,
     WorkloadPopup,
@@ -148,6 +150,7 @@ pub struct AppState {
     pub sizing_scroll_max: std::cell::Cell<usize>,
     /// Draw without colors (`--no-color` or `NO_COLOR`).
     pub no_color: bool,
+    pub themes: ThemeState,
     pub help_scroll: usize,
     /// Largest useful help scroll offset, recorded while drawing.
     pub help_scroll_max: std::cell::Cell<usize>,
@@ -226,6 +229,7 @@ impl AppState {
             sizing_scroll: 0,
             sizing_scroll_max: std::cell::Cell::new(0),
             no_color: false,
+            themes: ThemeState::default(),
             help_scroll: 0,
             help_scroll_max: std::cell::Cell::new(0),
             timeline_scroll: 0,

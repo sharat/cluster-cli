@@ -178,6 +178,32 @@ pub enum Commands {
         #[command(flatten)]
         kubectl_opts: KubectlOptions,
     },
+
+    /// List and import color themes
+    Theme {
+        #[command(subcommand)]
+        action: ThemeCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ThemeCommand {
+    /// List built-in and custom themes
+    List,
+
+    /// Convert a Ghostty theme or iTerm2 .itermcolors file into a custom theme
+    Import {
+        /// Theme file to convert
+        file: std::path::PathBuf,
+
+        /// Name for the new theme (defaults to the file name)
+        #[arg(long)]
+        name: Option<String>,
+
+        /// Replace an existing custom theme with the same name
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Parser, Clone)]
