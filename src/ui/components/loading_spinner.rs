@@ -1,24 +1,18 @@
-use ratatui::{
-    style::{Color, Style},
-    text::Span,
-};
+use ratatui::{style::Style, text::Span};
+
+use crate::ui::theme;
 
 const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const GRADIENT: [Color; 4] = [
-    Color::Rgb(94, 234, 212),
-    Color::Rgb(56, 189, 248),
-    Color::Rgb(129, 140, 248),
-    Color::Rgb(192, 132, 252),
-];
 
-/// Returns a four-glyph Braille spinner with a teal-to-violet gradient.
+/// Returns a four-glyph Braille spinner in the theme's spinner gradient.
 pub fn spans(frame: usize) -> Vec<Span<'static>> {
-    GRADIENT
-        .iter()
+    theme::active()
+        .spinner
+        .into_iter()
         .enumerate()
         .map(|(offset, color)| {
             let glyph = FRAMES[(frame + offset) % FRAMES.len()];
-            Span::styled(glyph, Style::default().fg(*color))
+            Span::styled(glyph, Style::default().fg(color))
         })
         .collect()
 }
@@ -29,8 +23,6 @@ mod tests {
 
     #[test]
     fn spans_returns_a_four_glyph_gradient() {
-        let spinner = spans(0);
-
-        assert_eq!(spinner.len(), GRADIENT.len());
+        assert_eq!(spans(0).len(), 4);
     }
 }

@@ -16,16 +16,17 @@ mod events;
 mod headless;
 mod json_output;
 mod mcp;
+mod themes;
 mod ui;
 mod updater;
 
 use cluster_core::{config, data};
 
 use app::AppState;
-use cli::{Cli, Commands};
+use cli::{Cli, Commands, ThemeCommand};
 use config::Config;
 use data::fetcher::Fetcher;
-use data::models::{ConnectionIssue, ConnectionIssueKind};
+use data::models::ConnectionIssueKind;
 use events::{AppEvent, FetchCommand};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -87,6 +88,62 @@ async fn run_updater_flags(cli: &Cli) -> Result<()> {
     Ok(())
 }
 
+fn run_theme_command(action: &ThemeCommand) -> Result<()> {
+    match action {
+        ThemeCommand::List => {
+            let (catalog, warnings) = themes::load_catalog();
+            for entry in catalog {
+                let appearance =
+                    entry.appearance.map_or_else(|| "any".to_string(), |a| a.to_string());
+                let source = match entry.source {
+                    themes::Source::Builtin => "built-in",
+                    themes::Source::Custom => "custom",
+                };
+                println!("{:<24} {appearance:<6} {source}", entry.name);
+            }
+            print_theme_warnings(&warnings);
+        }
+        ThemeCommand::Import { file, name, force } => {
+            let dir = themes::file::themes_dir();
+            let imported = themes::import::import(file, name.as_deref(), *force, &dir)?;
+            print_theme_warnings(&imported.notes);
+            println!("Imported {:?} to {}", imported.name, imported.path.display());
+            println!("Use it with: cluster --theme {}", imported.name);
+        }
+    }
+    Ok(())
+}
+
+fn print_theme_warnings(warnings: &[String]) {
+    for warning in warnings {
+        eprintln!("warning: {warning}");
+    }
+}
+
+/// Load the themes and apply the configured one. Returns a message when the
+/// configured theme does not exist. Call before the TUI reads input: `auto`
+/// queries the terminal.
+fn select_theme(config: &Config, no_color: bool) -> (themes::ThemeState, Option<String>) {
+    let (catalog, warnings) = themes::load_catalog();
+    print_theme_warnings(&warnings);
+    let mut state = themes::ThemeState::new(catalog);
+    if no_color {
+        return (state, None);
+    }
+    let name = themes::wanted_name(config, themes::detect::appearance);
+    let problem = match state.find(name) {
+        Some(index) => {
+            state.selected = index;
+            None
+        }
+        None => Some(format!("Unknown theme {name:?}; using {}", themes::TERMINAL)),
+    };
+    if let Some(problem) = &problem {
+        print_theme_warnings(std::slice::from_ref(problem));
+    }
+    (state, problem)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     use clap::Parser;
@@ -139,6 +196,11 @@ async fn main() -> Result<()> {
         return run_updater_flags(&cli).await;
     }
 
+    // Theme management only touches the themes directory, never the cluster.
+    if let Some(Commands::Theme { ref action }) = cli.command {
+        return run_theme_command(action);
+    }
+
     // Handle JSON/headless subcommands
     if let Some(ref command) = cli.command {
         let config = Config::load(cli.config.clone())?;
@@ -168,6 +230,7 @@ async fn main() -> Result<()> {
                 )
                 .await;
             }
+            Commands::Theme { .. } => unreachable!("handled above"),
             Commands::Verify { .. } => unreachable!("handled above"),
             Commands::Mcp => {
                 return mcp::run_mcp_server(config).await;
@@ -192,6 +255,9 @@ async fn main() -> Result<()> {
             execute!(io::stdout(), SetCursorStyle::DefaultUserShape, Show, LeaveAlternateScreen);
         original_hook(info);
     }));
+
+    let no_color = cli::colors_disabled(cli.no_color, std::env::var_os("NO_COLOR").as_deref());
+    let (theme_state, theme_problem) = select_theme(&config, no_color);
 
     // Setup terminal
     enable_raw_mode()?;
@@ -254,10 +320,15 @@ async fn main() -> Result<()> {
     }
 
     // Run app
-    let no_color = cli::colors_disabled(cli.no_color, std::env::var_os("NO_COLOR").as_deref());
-    let result =
-        run_app(&mut terminal, event_rx, fetch_tx, config, initial_connection_issue, no_color)
-            .await;
+    let mut app = AppState::new(config);
+    app.no_color = no_color;
+    app.themes = theme_state;
+    app.status_message = theme_problem.map(|problem| (problem, std::time::Instant::now()));
+    app.connection_issue = initial_connection_issue;
+    if app.connection_issue.is_some() {
+        app.is_loading = false;
+    }
+    let result = run_app(&mut terminal, event_rx, fetch_tx, app).await;
 
     // Terminal is restored by `_terminal_guard` on drop.
     result
@@ -267,16 +338,8 @@ async fn run_app(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     mut event_rx: mpsc::Receiver<AppEvent>,
     fetch_tx: mpsc::Sender<FetchCommand>,
-    config: Config,
-    initial_connection_issue: Option<ConnectionIssue>,
-    no_color: bool,
+    mut app: AppState,
 ) -> Result<()> {
-    let mut app = AppState::new(config);
-    app.no_color = no_color;
-    app.connection_issue = initial_connection_issue;
-    if app.connection_issue.is_some() {
-        app.is_loading = false;
-    }
     let mut crossterm_events = EventStream::new();
     let mut tick = interval(Duration::from_millis(250));
     let mut wait_cursor_active = false;
