@@ -87,6 +87,7 @@ Bottom bar shows:
 | `t` | Open incident timeline |
 | `T` | Open timeline filtered to selected incident (Incidents panel focused) |
 | `u` | Open right-sizing view |
+| `D` | Open the delivery view (Argo CD, Flux, Helm) |
 | `w` | Toggle workload popup |
 | `Esc` | Clear the incident focus set by `Enter` on an incident |
 | `?` | Help: every key and marker (works in every view) |
@@ -229,6 +230,26 @@ Shows:
 |-----|--------|
 | `↑`/`k`, `↓`/`j` | Scroll view |
 | `Esc` or `q` | Return to dashboard |
+
+## Delivery View
+
+Press `D` on the dashboard to see Argo CD applications, Flux resources and Helm releases, read with `kubectl get` only.
+
+- Two tabs, **GitOps** (Argo CD and Flux) and **Helm**, sorted most severe first with `!!` critical, `!` warning, `~` elevated and `✓` healthy.
+- `Enter` opens an item: its state and message, the resources that are out of sync or unhealthy, and the pods behind it with their diagnosis. `Enter` on a pod opens pod detail; `Esc` returns here.
+- A source that is not installed or is forbidden by RBAC says so in place of an error.
+- The view lists all namespaces; `a` switches to the dashboard namespace. Pods are matched only in the dashboard namespace, and not for Argo CD applications deployed to another cluster.
+- It refreshes on the refresh interval while open. See [Headless Mode](headless.md#cluster-delivery) for how severity is assigned and why Secret data is never read.
+
+| Key | Action |
+|-----|--------|
+| `Tab` | Switch between GitOps and Helm |
+| `j` / `k`, `↓` / `↑` | Move the selection |
+| `Enter` | Open the item, then a pod |
+| `PgUp` / `PgDn` | Scroll item details |
+| `a` | All namespaces or the dashboard namespace |
+| `r` | Refresh |
+| `Esc` / `q` | Back |
 
 ## Right-Sizing View
 
