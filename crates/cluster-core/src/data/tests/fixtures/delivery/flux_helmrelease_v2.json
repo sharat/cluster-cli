@@ -1,0 +1,11 @@
+{
+  "apiVersion": "helm.toolkit.fluxcd.io/v2",
+  "kind": "HelmRelease",
+  "metadata": {"name": "podinfo", "namespace": "apps"},
+  "spec": {"chart": {"spec": {"chart": "podinfo", "sourceRef": {"kind": "HelmRepository", "name": "podinfo"}}}},
+  "status": {
+    "lastAttemptedRevision": "6.7.1",
+    "history": [{"status": "failed", "chartVersion": "6.7.1"}, {"status": "deployed", "chartVersion": "6.7.0"}],
+    "conditions": [{"type": "Ready", "status": "False", "reason": "UpgradeFailed", "message": "upgrade retries exhausted"}]
+  }
+}

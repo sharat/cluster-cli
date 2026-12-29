@@ -389,3 +389,79 @@ jobs:
         if: steps.check_desktop.outputs.has_desktop != 'true'
         run: |
           echo "cluster-desktop crate not found, skipping desktop tests"
+
+  # `cluster delivery` against real Helm releases and Argo CD / Flux CRDs.
+  e2e-delivery:
+    name: E2E Delivery (Argo CD, Flux, Helm)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cluster-cli-delivery
+          wait: 60s
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Build cluster-cli
+        run: cargo build --release
+
+      - name: Test cluster delivery
+        run: ./examples/e2e/test-delivery.sh ./target/release/cluster
+
+      - name: Capture the Delivery view
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux librsvg2-bin
+          npm install -g ansi-to-svg || echo "ansi-to-svg install failed"
+          cargo install termshot --locked || echo "termshot install failed, will try alternatives"
+          ./examples/e2e/test-views.sh ./target/release/cluster ./delivery-screenshots delivery
+          ./examples/e2e/convert-screenshots.sh ./delivery-screenshots ./delivery-screenshots
+
+      - name: Upload Delivery screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-delivery-screenshots
+          path: delivery-screenshots/*
+          retention-days: 30
+
+      # Other jobs and PRs push to the same branch, so rebase and retry.
+      - name: Push Delivery screenshots to the screenshot branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_DIR: pr-${{ github.event.pull_request.number }}
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git fetch origin e2e-screenshots
+          git worktree add "$RUNNER_TEMP/shots" origin/e2e-screenshots
+          mkdir -p "$RUNNER_TEMP/shots/$TARGET_DIR"
+          cp delivery-screenshots/*.png "$RUNNER_TEMP/shots/$TARGET_DIR/"
+          cd "$RUNNER_TEMP/shots"
+          git add "$TARGET_DIR"
+          git commit -m "Add delivery screenshots for $TARGET_DIR" || exit 0
+          for attempt in 1 2 3 4 5; do
+            git push origin HEAD:e2e-screenshots && exit 0
+            sleep $((attempt * 3))
+            git pull --rebase origin e2e-screenshots
+          done
+          exit 1
+
+      - name: Collect cluster state for debugging
+        if: failure()
+        run: |
+          kubectl get pods,secrets,configmaps -A || true
+          kubectl get applications.argoproj.io,kustomizations.kustomize.toolkit.fluxcd.io -A -o yaml || true

@@ -48,6 +48,7 @@ pub fn handle_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
         AppView::NodeDetail { .. } => handle_node_detail_key(app, key),
         AppView::Timeline => handle_timeline_key(app, key),
         AppView::RightSizing => handle_rightsizing_key(app, key),
+        AppView::Delivery => handle_delivery_key(app, key),
     }
 }
 
@@ -333,6 +334,11 @@ fn handle_dashboard_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand>
         KeyCode::Char('u') => {
             app.enter_rightsizing_view();
         }
+        KeyCode::Char('D') => {
+            app.view = AppView::Delivery;
+            app.delivery.open = None;
+            return watch_delivery(app);
+        }
         KeyCode::Esc => {
             if app.incident_focus.is_some() {
                 app.clear_incident_focus();
@@ -598,7 +604,8 @@ fn handle_pod_detail_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand
 
     match key.code {
         KeyCode::Esc | KeyCode::Char('q') => {
-            app.view = AppView::Dashboard;
+            app.view =
+                if app.delivery.return_from_pod { AppView::Delivery } else { AppView::Dashboard };
             return Some(AppCommand::Fetch(FetchCommand::StopLogStream));
         }
         KeyCode::Tab => {
@@ -710,6 +717,64 @@ fn handle_rightsizing_key(app: &mut AppState, key: KeyEvent) -> Option<AppComman
     None
 }
 
+/// Ask the fetcher for delivery state in the view's current scope.
+fn watch_delivery(app: &mut AppState) -> Option<AppCommand> {
+    let namespace = app.delivery.scope(&app.config.namespace);
+    app.delivery.request(&namespace);
+    Some(AppCommand::Fetch(FetchCommand::WatchDelivery { namespace }))
+}
+
+fn handle_delivery_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
+    match key.code {
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            return Some(AppCommand::Quit);
+        }
+        KeyCode::Esc | KeyCode::Char('q') => {
+            if app.delivery.open.take().is_none() {
+                app.view = AppView::Dashboard;
+                return Some(AppCommand::Fetch(FetchCommand::StopDelivery));
+            }
+        }
+        KeyCode::Char('r') => return watch_delivery(app),
+        KeyCode::Char('a') if app.delivery.open.is_none() => {
+            app.delivery.all_namespaces = !app.delivery.all_namespaces;
+            return watch_delivery(app);
+        }
+        KeyCode::Tab if app.delivery.open.is_none() => app.delivery.switch_tab(),
+        KeyCode::Char('j') | KeyCode::Down => {
+            let pods = app.delivery_pods().len();
+            app.delivery.down(pods);
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            let pods = app.delivery_pods().len();
+            app.delivery.up(pods);
+        }
+        KeyCode::PageDown => app.delivery.page_down(),
+        KeyCode::PageUp => app.delivery.page_up(),
+        KeyCode::Enter => {
+            if app.delivery.open.is_none() {
+                app.delivery.open_selected();
+                return None;
+            }
+            let pods = app.delivery_pods();
+            let pod = pods.get(app.delivery.pod_cursor.min(pods.len().saturating_sub(1)))?;
+            let (name, namespace) = (pod.name.clone(), pod.namespace.clone());
+            app.enter_pod_detail(name.clone());
+            app.delivery.return_from_pod = true;
+            let stream_id = app.begin_log_stream();
+            return Some(AppCommand::Fetch(FetchCommand::StartLogStream {
+                stream_id,
+                pod: name,
+                namespace,
+                container: app.log_container.clone(),
+                previous: false,
+            }));
+        }
+        _ => {}
+    }
+    None
+}
+
 fn handle_timeline_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
     use crate::data::timeline::TimelineEntryKind;
 
@@ -814,6 +879,9 @@ pub fn handle_data_event(app: &mut AppState, event: DataEvent) {
                 app.pod_cursor = app.pod_cursor.min(pod_count - 1);
             }
             app.is_loading = false;
+        }
+        DataEvent::Delivery { namespace, snapshot } => {
+            app.delivery.receive(&namespace, *snapshot);
         }
         DataEvent::ConnectionState(issue) => {
             app.connection_issue = issue;

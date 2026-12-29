@@ -1,0 +1,5 @@
+apiVersion: v2
+name: demo
+description: Tiny chart for the delivery end-to-end test
+version: 0.1.0
+appVersion: "1.0.0"

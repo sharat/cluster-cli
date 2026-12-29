@@ -1,0 +1,10 @@
+{
+  "apiVersion": "source.toolkit.fluxcd.io/v1",
+  "kind": "GitRepository",
+  "metadata": {"name": "flux-system", "namespace": "flux-system"},
+  "spec": {"url": "ssh://git@github.com/example/fleet"},
+  "status": {
+    "artifact": {"revision": "main@sha1:bbbb"},
+    "conditions": [{"type": "Ready", "status": "True", "reason": "Succeeded"}]
+  }
+}

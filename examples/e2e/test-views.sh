@@ -171,6 +171,23 @@ for view in "${VIEWS[@]}"; do
             sleep 1
             ;;
 
+        # Needs Argo CD/Flux resources and Helm releases (see test-delivery.sh).
+        delivery)
+            echo "Opening delivery view..."
+            send_keys "D"
+            sleep "$WAIT_DATA"
+            capture_screenshot "10-delivery-gitops"
+            # The most severe item sorts first
+            send_keys "C-m"
+            capture_screenshot "11-delivery-detail"
+            send_keys "Escape"
+            sleep 1
+            send_keys "Tab"
+            capture_screenshot "12-delivery-helm"
+            send_keys "Escape"
+            sleep 1
+            ;;
+
         help)
             echo "Opening the help screen..."
             send_keys "?"
