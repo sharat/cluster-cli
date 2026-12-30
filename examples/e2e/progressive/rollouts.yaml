@@ -1,0 +1,144 @@
+# Argo Rollouts in every state the parser distinguishes. test-progressive.sh
+# waits for revision 1 to be healthy, then triggers revision 2.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata: {name: always-fails, namespace: progressive}
+spec:
+  metrics:
+    - name: smoke-test
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - {name: check, image: "busybox:1.37", command: [sh, -c, "exit 1"]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: canary-paused, namespace: progressive}
+spec:
+  replicas: 4
+  selector: {matchLabels: {app: canary-paused}}
+  template:
+    metadata: {labels: {app: canary-paused}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+  strategy:
+    canary:
+      steps: [{setWeight: 25}, {pause: {}}, {setWeight: 50}, {pause: {duration: 5s}}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: canary-done, namespace: progressive}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: canary-done}}
+  template:
+    metadata: {labels: {app: canary-done}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+  strategy:
+    canary:
+      steps: [{setWeight: 50}, {pause: {duration: 2s}}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: canary-analysis, namespace: progressive}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: canary-analysis}}
+  template:
+    metadata: {labels: {app: canary-analysis}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+  strategy:
+    canary:
+      steps:
+        - setWeight: 50
+        - analysis: {templates: [{templateName: always-fails}]}
+        - pause: {}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: canary-degraded, namespace: progressive}
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 20
+  selector: {matchLabels: {app: canary-degraded}}
+  template:
+    metadata: {labels: {app: canary-degraded}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+  strategy:
+    canary:
+      steps: [{setWeight: 50}, {pause: {}}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: bluegreen-paused, namespace: progressive}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: bluegreen-paused}}
+  template:
+    metadata: {labels: {app: bluegreen-paused}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+  strategy:
+    blueGreen: {activeService: bg-active, previewService: bg-preview, autoPromotionEnabled: false}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bg-active, namespace: progressive}
+spec: {selector: {app: bluegreen-paused}, ports: [{port: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bg-preview, namespace: progressive}
+spec: {selector: {app: bluegreen-paused}, ports: [{port: 80}]}
+---
+# A Rollout that borrows an existing Deployment's pod template.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ref-target, namespace: progressive}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: ref-target}}
+  template:
+    metadata: {labels: {app: ref-target}}
+    spec:
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: canary-ref, namespace: progressive}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ref-target}}
+  workloadRef: {apiVersion: apps/v1, kind: Deployment, name: ref-target}
+  strategy:
+    canary:
+      steps: [{setWeight: 50}, {pause: {duration: 1s}}]
+---
+# Rolled forward, then back to the first image, so its ReplicaSet is reused.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: canary-rollback, namespace: progressive}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: canary-rollback}}
+  template:
+    metadata: {labels: {app: canary-rollback}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+  strategy:
+    canary:
+      steps: [{setWeight: 50}, {pause: {duration: 1s}}]

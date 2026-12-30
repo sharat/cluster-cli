@@ -89,6 +89,33 @@ kind delete cluster --name cluster-cli-e2e
 
 ---
 
+## 🚦 Progressive Delivery and Change Correlation
+
+`test-progressive.sh` runs real Argo Rollouts, Flagger, Argo CD and Flux controllers, makes good and bad changes, and checks the `cluster-core` parsers against the objects they produce. CI runs it as the "E2E Progressive" job.
+
+```bash
+# Keep the test cluster out of your own kubeconfig
+export KUBECONFIG=$(mktemp)
+kind create cluster --name cluster-cli-e2e
+./examples/e2e/test-progressive.sh /tmp/progressive
+kind delete cluster --name cluster-cli-e2e
+```
+
+It refuses to run unless the current context is a kind cluster on `127.0.0.1`. The captured JSON stays in the output directory, so the checks can be repeated without a cluster:
+
+```bash
+CLUSTER_E2E_DIR=/tmp/progressive cargo test -p cluster-core --test live_progressive -- --ignored
+```
+
+| Covered | Scenarios |
+|---|---|
+| Argo Rollouts | paused canary, finished canary, failed analysis, missed deadline, blue/green awaiting promotion, `workloadRef`, rollback |
+| Flagger | blue/green success and failure |
+| Workloads | image, config, restart, scale and rollback; StatefulSet and DaemonSet images; crash loop after a bad image |
+| Release ownership | Helm, Argo CD, Flux Kustomization, Flux HelmRelease |
+
+Weighted Flagger canaries are not covered: they need an ingress controller or a service mesh.
+
 ## 🔍 Manual Timeline Feature Testing
 
 The numbered manifests and test scripts are designed for manually exploring the incident timeline feature.

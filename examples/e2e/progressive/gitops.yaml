@@ -1,0 +1,49 @@
+# podinfo delivered three ways, at 6.7.0. test-progressive.sh then moves each
+# one to 6.8.0.
+#
+# The core install has no argocd-server, which normally creates this project.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: default, namespace: argocd}
+spec:
+  sourceRepos: ["*"]
+  destinations: [{namespace: "*", server: "*"}]
+  clusterResourceWhitelist: [{group: "*", kind: "*"}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: podinfo-argo, namespace: argocd}
+spec:
+  project: default
+  source: {repoURL: "https://github.com/stefanprodan/podinfo", path: kustomize, targetRevision: 6.7.0}
+  destination: {server: "https://kubernetes.default.svc", namespace: gitops-argo}
+  syncPolicy: {automated: {}, syncOptions: [CreateNamespace=true]}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata: {name: podinfo, namespace: flux-system}
+spec: {interval: 1h, url: "https://github.com/stefanprodan/podinfo", ref: {tag: 6.7.0}}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: podinfo-flux, namespace: flux-system}
+spec:
+  interval: 1h
+  path: ./kustomize
+  prune: true
+  targetNamespace: gitops-flux
+  sourceRef: {kind: GitRepository, name: podinfo}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: podinfo, namespace: flux-system}
+spec: {interval: 1h, url: "https://stefanprodan.github.io/podinfo"}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: podinfo-hr, namespace: flux-system}
+spec:
+  interval: 1h
+  targetNamespace: gitops-flux
+  releaseName: podinfo-hr
+  chart: {spec: {chart: podinfo, version: 6.7.0, sourceRef: {kind: HelmRepository, name: podinfo}}}
