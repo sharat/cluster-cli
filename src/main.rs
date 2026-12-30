@@ -12,6 +12,7 @@ use tokio::{sync::mpsc, time::interval};
 
 mod app;
 mod cli;
+mod cost_cmd;
 mod delivery;
 mod delivery_state;
 mod events;
@@ -250,6 +251,9 @@ async fn main() -> Result<()> {
             Commands::Verify { .. } => unreachable!("handled above"),
             Commands::Mcp => {
                 return mcp::run_mcp_server(config).await;
+            }
+            Commands::Cost(args) => {
+                return cost_cmd::handle_cost(args, &config).await;
             }
             Commands::Delivery { json, verbose, source, kubectl_opts } => {
                 let namespace =

@@ -3,8 +3,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
 
+use crate::cli::KubectlOptions;
 use crate::config::Config;
+use crate::cost_cmd::{CostArgs, collect_report};
 use crate::data::collector;
+use crate::data::cost::GroupBy;
 use crate::data::diagnosis::diagnose_pod;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
@@ -322,7 +325,20 @@ impl ClusterMcpServer {
                         "properties": {}
                     }
                 },
-                log_insights::mcp_tool()
+                log_insights::mcp_tool(),
+                {
+                    "name": "get_costs",
+                    "description": "Estimate monthly allocated, used and reclaimable cost by workload, with chargeback and optionally idle resources. Figures are estimates; each names its pricing source (example defaults, configured prices, or OpenCost).",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "namespace": {"type": "string", "description": "Kubernetes namespace (defaults to configured namespace or 'default')"},
+                            "all_namespaces": {"type": "boolean", "description": "Report on all namespaces", "default": false},
+                            "by": {"type": "string", "description": "Chargeback grouping: 'namespace' or 'label=<key>'", "default": "namespace"},
+                            "include_waste": {"type": "boolean", "description": "Also list idle and wasted resources", "default": false}
+                        }
+                    }
+                }
             ]
         })
     }
@@ -507,6 +523,27 @@ impl ClusterMcpServer {
                 });
 
                 tool_text(&result)
+            }
+
+            "get_costs" => {
+                let flag = |key| arguments.get(key).and_then(Value::as_bool).unwrap_or(false);
+                let all_namespaces = flag("all_namespaces");
+                let args = CostArgs {
+                    all_namespaces,
+                    waste: flag("include_waste"),
+                    by: optional_string(arguments, "by")?
+                        .map(GroupBy::parse)
+                        .transpose()
+                        .map_err(anyhow::Error::msg)?,
+                    kubectl_opts: KubectlOptions {
+                        context: None,
+                        namespace: (!all_namespaces)
+                            .then(|| namespace().map(String::from))
+                            .transpose()?,
+                    },
+                    ..CostArgs::default()
+                };
+                tool_text(&JsonOutput::new(collect_report(&self.config, &args).await?))
             }
 
             "log_patterns" => {

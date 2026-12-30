@@ -1,6 +1,7 @@
 pub mod changes;
 pub mod checks;
 pub mod collector;
+pub mod cost;
 pub mod delivery;
 pub mod delivery_fetch;
 pub mod diagnosis;

@@ -477,7 +477,7 @@ pub fn build_node_metrics<'a>(
     nodes
 }
 
-const NODE_POOL_LABEL_KEYS: &[&str] = &[
+pub(crate) const NODE_POOL_LABEL_KEYS: &[&str] = &[
     "kubernetes.azure.com/agentpool",
     "agentpool",
     "eks.amazonaws.com/nodegroup",

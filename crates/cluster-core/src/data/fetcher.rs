@@ -595,7 +595,7 @@ fn export_path(path: &str) -> Result<&std::path::Path, String> {
     Ok(candidate)
 }
 
-fn create_export(path: &str) -> Result<std::fs::File, String> {
+pub(crate) fn create_export(path: &str) -> Result<std::fs::File, String> {
     let candidate = export_path(path)?;
     let mut options = std::fs::OpenOptions::new();
     // Set permissions at creation, before any sensitive data is written.

@@ -49,6 +49,34 @@ theme_light = "catppuccin-latte"
 | `theme_dark` | string | `"tokyo-night"` | Theme `auto` uses on a dark background |
 | `theme_light` | string | `"catppuccin-latte"` | Theme `auto` uses on a light background |
 
+### Cost Estimates
+
+The optional `[cost]` table configures `cluster cost` and the `get_costs` MCP tool. Put it after the top-level keys.
+
+```toml
+[cost]
+currency = "USD"             # a label; prices are not converted
+cpu_core_hour = 0.031611     # example on-demand default, not your bill
+memory_gib_hour = 0.004237   # example on-demand default, not your bill
+storage_gib_month = 0.08     # optional: prices idle PVCs and PVs
+load_balancer_month = 18.0   # optional: prices idle LoadBalancers
+# opencost_url = "https://opencost.example.com"
+# opencost_allow_insecure = false
+
+# Optional overrides by node-pool name (same labels as node pool filtering)
+[cost.node_pools.spot]
+cpu_core_hour = 0.0095
+memory_gib_hour = 0.0013
+```
+
+Leave the two base prices out to use the example defaults; reports then say `price model (example defaults)`. A pool override falls back to the base price for whatever it does not set. Negative prices are rejected.
+
+#### OpenCost
+
+With `opencost_url` set, `cluster cost` requests `<url>/allocation/compute?window=7d&aggregate=namespace` and `aggregate=controller` (10s timeout, redirects not followed) and uses the totals for **allocated** cost, scaled from the hours covered to a month. Used and reclaimable cost still come from the price model. On any error, or if OpenCost knows nothing about the scope, the price model is used and the report says why.
+
+The URL must be `https`, or `http` to localhost (for example after `kubectl port-forward`, which you run yourself); `opencost_allow_insecure = true` permits plain http elsewhere. No kubeconfig or cluster credentials are sent, and URLs containing a username or password are refused. The URL is not tied to the kubectl context, so make sure it serves the cluster you are reading. OpenCost does not report a currency; the configured one is shown.
+
 ### Namespace Resolution
 
 The TUI picks the namespace in this order:

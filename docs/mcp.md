@@ -316,6 +316,25 @@ List available kubectl contexts and show the current context.
 - "Which context am I using?"
 - "List all clusters"
 
+### get_costs
+
+Estimate monthly allocated, used and reclaimable cost by workload, with chargeback and optionally idle resources.
+
+**Parameters**:
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `namespace` | string | configured, else `default` | Namespace to report on |
+| `all_namespaces` | boolean | `false` | Report on all namespaces |
+| `by` | string | `namespace` | Chargeback grouping: `namespace` or `label=<key>` |
+| `include_waste` | boolean | `false` | Also list idle and wasted resources |
+
+**Returns** the same document as [`cluster cost --json`](headless.md#cluster-cost). Figures are estimates and each names its pricing source. If `opencost_url` is configured, the server also sends the two OpenCost GET requests.
+
+**Example prompts**:
+- "What could we save by right-sizing the shop namespace?"
+- "Break down cost by team label across the cluster"
+
 ### log_patterns
 
 Summarize the logs of a pod, or of all pods of a workload, as patterns. Far smaller than raw logs.
@@ -543,14 +562,11 @@ The MCP server inherits kubectl's authentication:
 
 ### Network Access
 
-The MCP server:
-- Does NOT make any network requests except to the Kubernetes API (via kubectl)
-- Does NOT send data to external services
-- Does NOT require internet access (except for kubectl → API communication)
+The MCP server uses kubectl to reach the Kubernetes API. If [OpenCost is configured](configuration.md#opencost), `get_costs` also sends read-only allocation requests to that endpoint without Kubernetes credentials.
 
 ### RBAC Requirements
 
-The MCP tools read nodes, pods, pod logs, events, and metrics; `verify_rollout` also reads deployments, statefulsets, daemonsets, replicasets, and controllerrevisions. The role below also covers the TUI, which additionally reads namespaces and workloads:
+The MCP tools read nodes, pods, pod logs, events, and metrics; `verify_rollout` also reads deployments, statefulsets, daemonsets, replicasets, and controllerrevisions. The role below also covers the TUI, which additionally reads namespaces and workloads. For all `get_costs` waste checks, also grant `get` and `list` on core `persistentvolumes` and `discovery.k8s.io` `endpointslices`:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1

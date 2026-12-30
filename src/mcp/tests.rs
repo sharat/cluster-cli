@@ -11,6 +11,7 @@ async fn namespaced_tools_reject_invalid_namespace_before_dispatch() {
         "explain_pod",
         "get_logs",
         "list_nodes",
+        "get_costs",
         "log_patterns",
     ] {
         for namespace in [json!("*"), json!("-option"), json!("a b"), json!(null), json!(17)] {
@@ -188,6 +189,19 @@ async fn unknown_methods_are_method_not_found() {
     assert_eq!(responses[0]["id"], "a");
     assert!(responses[0].get("result").is_none());
     assert_eq!(responses[1], json!({"jsonrpc": "2.0", "id": null, "result": {}}));
+}
+
+#[tokio::test]
+async fn get_costs_rejects_invalid_grouping_before_dispatch() {
+    let server = ClusterMcpServer::new(Config::default());
+    for by in [json!("node"), json!("label="), json!(7)] {
+        let args = json!({"by": by});
+        let error = server.handle_call_tool("get_costs", &args).await.unwrap_err().to_string();
+        assert!(
+            error.contains("expected `namespace`") || error == "by must be a string",
+            "{error}"
+        );
+    }
 }
 
 #[tokio::test]

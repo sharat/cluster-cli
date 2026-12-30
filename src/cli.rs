@@ -184,6 +184,9 @@ pub enum Commands {
         kubectl_opts: KubectlOptions,
     },
 
+    /// Estimate costs: priced right-sizing, idle resources and chargeback
+    Cost(crate::cost_cmd::CostArgs),
+
     /// List and import color themes
     Theme {
         #[command(subcommand)]
@@ -211,7 +214,7 @@ pub enum ThemeCommand {
     },
 }
 
-#[derive(Parser, Clone)]
+#[derive(Parser, Clone, Default)]
 pub struct KubectlOptions {
     /// Kubernetes context to use
     #[arg(long)]
