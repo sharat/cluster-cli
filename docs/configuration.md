@@ -29,6 +29,11 @@ refresh_interval_secs = 60
 
 # Node pool filter (AKS, EKS, GKE, Karpenter, Cluster API, kOps)
 node_pool_filter = "nodepool1"
+
+# Color theme: "terminal", "auto", or a name from `cluster theme list`
+theme = "auto"
+theme_dark = "tokyo-night"
+theme_light = "catppuccin-latte"
 ```
 
 ### Configuration Options
@@ -40,6 +45,37 @@ node_pool_filter = "nodepool1"
 | `cluster_name` | string | unset | Cluster name shown in the header (falls back to the kubectl context name) |
 | `refresh_interval_secs` | integer | `60` | Refresh interval (1-86400 seconds) |
 | `node_pool_filter` | string | unset | Node pool label filter (TUI only) |
+| `theme` | string | `"terminal"` | Color theme name, or `"auto"` |
+| `theme_dark` | string | `"tokyo-night"` | Theme `auto` uses on a dark background |
+| `theme_light` | string | `"catppuccin-latte"` | Theme `auto` uses on a light background |
+
+### Cost Estimates
+
+The optional `[cost]` table configures `cluster cost` and the `get_costs` MCP tool. Put it after the top-level keys.
+
+```toml
+[cost]
+currency = "USD"             # a label; prices are not converted
+cpu_core_hour = 0.031611     # example on-demand default, not your bill
+memory_gib_hour = 0.004237   # example on-demand default, not your bill
+storage_gib_month = 0.08     # optional: prices idle PVCs and PVs
+load_balancer_month = 18.0   # optional: prices idle LoadBalancers
+# opencost_url = "https://opencost.example.com"
+# opencost_allow_insecure = false
+
+# Optional overrides by node-pool name (same labels as node pool filtering)
+[cost.node_pools.spot]
+cpu_core_hour = 0.0095
+memory_gib_hour = 0.0013
+```
+
+Leave the two base prices out to use the example defaults; reports then say `price model (example defaults)`. A pool override falls back to the base price for whatever it does not set. Negative prices are rejected.
+
+#### OpenCost
+
+With `opencost_url` set, `cluster cost` requests `<url>/allocation/compute?window=7d&aggregate=namespace` and `aggregate=controller` (10s timeout, redirects not followed) and uses the totals for **allocated** cost, scaled from the hours covered to a month. Used and reclaimable cost still come from the price model. On any error, or if OpenCost knows nothing about the scope, the price model is used and the report says why.
+
+The URL must be `https`, or `http` to localhost (for example after `kubectl port-forward`, which you run yourself); `opencost_allow_insecure = true` permits plain http elsewhere. No kubeconfig or cluster credentials are sent, and URLs containing a username or password are refused. The URL is not tied to the kubectl context, so make sure it serves the cluster you are reading. OpenCost does not report a currency; the configured one is shown.
 
 ### Prometheus
 
@@ -121,6 +157,17 @@ Refresh intervals are automatically clamped to safe ranges:
 
 Values outside this range are adjusted to the nearest bound.
 
+## Log Trace Links
+
+`cluster logs --patterns` and the `log_patterns` MCP tool can link trace IDs found in logs to your tracing UI:
+
+```toml
+[logs]
+trace_url_template = "https://traces.example.com/trace/{trace_id}"
+```
+
+The template must contain `{trace_id}`, which is replaced by the URL-encoded trace ID; otherwise it is ignored and the report says so in `notes`. There is no default. `[logs]` is a TOML table, so put it after the top-level settings. cluster-cli only builds the link and never requests it.
+
 ## Command-Line Arguments
 
 Command-line arguments override config file settings.
@@ -141,6 +188,7 @@ cluster [OPTIONS]
 | `--refresh` | `-r` | `<SECONDS>` | Refresh interval [default: 60] |
 | `--frequency` | | `<SECONDS>` | Alias for `--refresh` |
 | `--node-pool-filter` | | `<FILTER>` | Node pool name to filter |
+| `--theme` | | `<NAME>` | Color theme, or `auto` |
 | `--no-color` | | flag | Draw the interface without colors |
 | `--check-update` | | flag | Check for newer release |
 | `--upgrade` | | flag | Upgrade to latest release |
@@ -151,6 +199,76 @@ cluster [OPTIONS]
 ### Headless Mode
 
 See [Headless Mode](headless.md) for JSON API subcommands.
+
+## Themes
+
+`--theme` overrides the config file. `NO_COLOR` and `--no-color` override both. See the [UI guide](ui.md#themes) for the built-in themes and the in-app picker (`C`).
+
+```bash
+cluster --theme dracula
+cluster --theme auto
+cluster theme list        # built-in and custom themes, with dark/light
+```
+
+### Auto Mode
+
+With `theme = "auto"`, cluster-cli decides once at startup whether the background is dark or light:
+
+1. It asks the terminal for its background color (OSC 11), waiting at most 500 ms.
+2. If there is no answer, it reads the `COLORFGBG` environment variable.
+3. Otherwise it assumes dark.
+
+It then uses `theme_dark` or `theme_light`. Changing the terminal's appearance while cluster-cli is running has no effect until you restart it.
+
+### Custom Theme Files
+
+Put `*.toml` files in the `themes` folder of the config directory (for example `~/.config/cluster-cli/themes/mine.toml`). Only `background` and `foreground` are required:
+
+```toml
+name = "mine"             # optional, defaults to the file name; a-z 0-9 - _
+appearance = "dark"       # optional: "dark" or "light"
+
+background = "#101014"
+foreground = "#e6e6e6"
+
+muted = "#8a8a96"         # secondary text
+accent = "#7aa2f7"        # keys, headings, information
+highlight = "#bb9af7"     # cluster name, secondary accent
+border = "#44445a"
+focused_border = "#7aa2f7"
+header = "#7aa2f7"        # table headers
+selection_fg = "#101014"
+selection_bg = "#7aa2f7"
+critical = "#f7768e"
+warning = "#e0af68"
+elevated = "#7dcfff"
+healthy = "#9ece6a"
+grade_good = "#9ece6a"    # health grades A and B
+grade_fair = "#e0af68"    # grade C
+grade_poor = "#f7768e"    # grades D and F
+log_error = "#f7768e"
+log_warn = "#e0af68"
+heat = ["#7dcfff", "#9ece6a", "#e0af68", "#ff9e64", "#f7768e"]    # usage, low to high
+health = ["#f7768e", "#ff9e64", "#e0af68", "#9ece6a", "#9ece6a"]  # score bar, poor to good
+spinner = ["#7dcfff", "#7aa2f7", "#7aa2f7", "#bb9af7"]
+```
+
+Unknown keys are rejected. A custom theme cannot take the name of a built-in one. Colors that would be hard to read (text below 4.5:1, other roles below 3:1 against the background) are replaced with a readable color, with a warning at startup and in `cluster theme list`.
+
+### Importing Ghostty and iTerm2 Schemes
+
+```bash
+cluster theme import ~/Downloads/Some\ Scheme.itermcolors
+cluster theme import /path/to/ghostty/themes/SomeTheme --name some-theme
+cluster theme import scheme.itermcolors --force   # replace an earlier import
+```
+
+The command converts the file into `themes/<name>.toml` in the config directory. It only writes that file and never contacts the cluster.
+
+- **Ghostty** theme files: `background`, `foreground`, `palette = N=#rrggbb` (0-15), `selection-background`, `selection-foreground`. Colors must be hexadecimal.
+- **iTerm2** `.itermcolors` in XML format: `Background Color`, `Foreground Color`, `Ansi 0..15 Color`, `Selection Color`, `Selected Text Color`. Convert binary property lists with `plutil -convert xml1` first.
+
+ANSI red, yellow, cyan and green become critical, warning, elevated and healthy; blue becomes the accent, magenta the highlight, and bright black the muted color. A status color that is too close to the background falls back to its bright variant, then to the foreground. A selection color that would not stand out is replaced with reversed foreground and background. Every change is printed as a warning.
 
 ## Node Pool Filtering
 
@@ -218,9 +336,13 @@ NO_COLOR=1 cluster
 
 `CLUSTER_PROMETHEUS_URL` sets the [Prometheus](#prometheus) URL for right-sizing, overriding the config file. The variable named by `[prometheus].token_env` is read for the bearer token.
 
-### Other Environment Variables
+### COLORFGBG
 
-Apart from the above and the standard proxy variables used for HTTP requests, cluster-cli relies on:
+Read only with `theme = "auto"`, when the terminal does not report its background color.
+
+### Other Settings
+
+Apart from these and the standard proxy variables used for HTTP requests, cluster-cli relies on:
 - kubectl configuration (via `~/.kube/config` or `KUBECONFIG`)
 - Its own config file
 - Command-line arguments
@@ -328,6 +450,12 @@ cluster-cli does not store, transmit, or log:
 - Cloud provider credentials
 
 It relies entirely on kubectl's existing configuration.
+
+### Secret data is never read
+
+To list Helm releases, `cluster delivery` asks kubectl for the plain table of Helm's Secrets (`kubectl get secrets -l owner=helm -L status,modifiedAt,createdAt`). The API server answers a table request with the printed columns and object metadata only, so release payloads are never sent, decoded or stored.
+
+The kubectl whitelist enforces this: any `get` of Secrets that asks for `json`, `yaml`, `jsonpath`, a template, sorting (which makes kubectl fetch whole objects), or custom columns other than names, namespaces, creation time and labels is rejected before kubectl runs. This also applies to `crd_checks`: listing `secrets` there is refused.
 
 ### Read-Only Operation
 

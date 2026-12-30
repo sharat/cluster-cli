@@ -1,0 +1,2 @@
+NAME                         DATA   AGE   STATUS     MODIFIEDAT   CREATEDAT
+sh.helm.release.v1.cm.v1     1      3d    deployed                1796000000

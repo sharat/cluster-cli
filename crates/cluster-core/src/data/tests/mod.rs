@@ -1,4 +1,5 @@
 mod collector_tests;
+mod delivery_tests;
 mod diagnosis_tests;
 mod health_tests;
 #[cfg(test)]

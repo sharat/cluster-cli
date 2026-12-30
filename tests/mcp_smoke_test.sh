@@ -19,18 +19,21 @@ echo
 TEST_OUTPUT=$(mktemp)
 trap 'rm -f -- "$TEST_OUTPUT"' EXIT
 
-# Send test requests to MCP server and capture responses
+# Send test requests to MCP server and capture responses. list_contexts runs
+# kubectl twice; on a cold CI runner that has taken over 5s, so allow 30s and
+# report the elapsed time to keep slow runs visible.
+START_NS=$(date +%s%N)
 {
     echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
     echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
     echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_contexts","arguments":{}}}'
-} | timeout 5 "$BINARY" mcp 2>/dev/null > "$TEST_OUTPUT" || {
-    echo "Error: MCP server failed or timed out"
+} | timeout 30 "$BINARY" mcp 2>/dev/null > "$TEST_OUTPUT" || {
+    echo "Error: MCP server failed or timed out after $(( ($(date +%s%N) - START_NS) / 1000000 )) ms"
     cat "$TEST_OUTPUT" 2>/dev/null || true
     exit 1
 }
 
-echo "✓ MCP server responded to requests"
+echo "✓ MCP server responded to requests in $(( ($(date +%s%N) - START_NS) / 1000000 )) ms"
 echo
 
 # Count responses
@@ -64,7 +67,7 @@ TOOL_COUNT=$(echo "$LINE2" | jq -r '.result.tools | length')
 echo "✓ Tools list response valid: $TOOL_COUNT tools"
 
 # Verify expected tools exist
-EXPECTED_TOOLS=(get_cluster_health list_incidents list_pods describe_pod explain_pod get_logs list_nodes list_contexts verify_rollout get_rightsizing)
+EXPECTED_TOOLS=(get_cluster_health list_incidents list_pods describe_pod explain_pod get_logs list_nodes list_contexts verify_rollout list_deliveries log_patterns get_costs get_rightsizing)
 for tool in "${EXPECTED_TOOLS[@]}"; do
     if ! echo "$LINE2" | jq -e ".result.tools[] | select(.name == \"$tool\")" > /dev/null 2>&1; then
         echo "Error: Expected tool '$tool' not found"

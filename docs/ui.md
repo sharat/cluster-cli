@@ -87,6 +87,7 @@ Bottom bar shows:
 | `t` | Open incident timeline |
 | `T` | Open timeline filtered to selected incident (Incidents panel focused) |
 | `u` | Open right-sizing view |
+| `D` | Open the delivery view (Argo CD, Flux, Helm) |
 | `w` | Toggle workload popup |
 | `Esc` | Clear the incident focus set by `Enter` on an incident |
 | `?` | Help: every key and marker (works in every view) |
@@ -230,6 +231,26 @@ Shows:
 | `↑`/`k`, `↓`/`j` | Scroll view |
 | `Esc` or `q` | Return to dashboard |
 
+## Delivery View
+
+Press `D` on the dashboard to see Argo CD applications, Flux resources and Helm releases, read with `kubectl get` only.
+
+- Two tabs, **GitOps** (Argo CD and Flux) and **Helm**, sorted most severe first with `!!` critical, `!` warning, `~` elevated and `✓` healthy.
+- `Enter` opens an item: its state and message, the resources that are out of sync or unhealthy, and the pods behind it with their diagnosis. `Enter` on a pod opens pod detail; `Esc` returns here.
+- A source that is not installed or is forbidden by RBAC says so in place of an error.
+- The view lists all namespaces; `a` switches to the dashboard namespace. Pods are matched only in the dashboard namespace, and not for Argo CD applications deployed to another cluster.
+- It refreshes on the refresh interval while open. See [Headless Mode](headless.md#cluster-delivery) for how severity is assigned and why Secret data is never read.
+
+| Key | Action |
+|-----|--------|
+| `Tab` | Switch between GitOps and Helm |
+| `j` / `k`, `↓` / `↑` | Move the selection |
+| `Enter` | Open the item, then a pod |
+| `PgUp` / `PgDn` | Scroll item details |
+| `a` | All namespaces or the dashboard namespace |
+| `r` | Refresh |
+| `Esc` / `q` | Back |
+
 ## Right-Sizing View
 
 Press `u` from the dashboard to compare what each workload requests with what it uses.
@@ -306,7 +327,27 @@ Entries marked with `⚡` are **precursors** - events (like rollouts or node con
 - **Filtering**: Focus on specific event types, namespaces, or severity levels
 - **Time Navigation**: Sort chronologically in either direction
 
+## Themes
+
+Press `C` in any view to open the theme picker. The whole screen previews the highlighted theme as you move.
+
+| Key | Action |
+|-----|--------|
+| `↑`/`k`, `↓`/`j` | Preview the previous or next theme |
+| `Enter` | Use the theme for this session |
+| `Esc`, `q`, or `C` | Go back to the theme you had |
+
+The picker does not write your configuration. To keep a theme, set `theme = "<name>"` in the [config file](configuration.md#themes), or start with `cluster --theme <name>`.
+
+- **`terminal`** (default): your terminal's own foreground, background and named colors.
+- **Dark**: `dracula`, `nord`, `catppuccin-mocha`, `tokyo-night`, `gruvbox-dark`, `solarized-dark`, `one-dark`, `rose-pine`.
+- **Light**: `catppuccin-latte`, `gruvbox-light`, `solarized-light`, `rose-pine-dawn`.
+
+Themes other than `terminal` use 24-bit color and paint their own background. Palette credits are in [THEMES.md](https://github.com/sharat/cluster-cli/blob/main/THEMES.md). You can also [import Ghostty and iTerm2 color schemes](configuration.md#importing-ghostty-and-iterm2-schemes). With `theme = "auto"`, a dark or light theme is chosen from the terminal background.
+
 ## Visual Indicators
+
+The colors named below are those of the default `terminal` theme; other themes use their own shades for the same roles.
 
 ### Health Score Colors
 
@@ -352,17 +393,19 @@ Everything works from the keyboard; there is no mouse support to depend on. Pres
 
 - Status is written as a marker as well as a color: `!!` critical, `!` warning, `~` elevated, `✓` healthy. The same marks are used for pods, nodes, incidents, and diagnosis findings.
 - The focused panel has `▶` before its title, not only a highlighted border.
-- The selected row has a `>` marker and is drawn in reverse video.
+- The selected row has a `>` marker and is filled with a highlight (reverse video in the `terminal` theme and in no-color mode).
 - Right-sizing verdicts are words (`[under]`, `[over]`); a suggestion capped at a limit is marked `*`.
 - Timeline precursors are marked `⚡`, a symbol used for nothing else.
 
 ### Readable on Light and Dark Themes
 
-Text uses your terminal's default foreground, and highlights use the terminal's named colors (red, yellow, green, cyan), so your color scheme decides the exact shades. Only decorative elements, such as usage bars and unfocused borders, use fixed or dim colors.
+With the default `terminal` theme, text uses your terminal's default foreground, and highlights use the terminal's named colors (red, yellow, green, cyan), so your color scheme decides the exact shades. Only decorative elements, such as usage bars and unfocused borders, use fixed or dim colors.
+
+The other themes paint their own background, so their contrast does not depend on your terminal. Every built-in theme is tested against WCAG contrast ratios: at least 4.5:1 for text and text on the selected row, and 3:1 for status colors, muted text and the selected row against the background. Custom and imported themes are held to the same minimums; colors that fail are replaced and a warning is printed.
 
 ### No-Color Mode
 
-Run `cluster --no-color`, or set the [`NO_COLOR`](https://no-color.org) environment variable to any non-empty value, to draw the interface without any color. Highlights are drawn in reverse video and all status stays readable from the markers above.
+Run `cluster --no-color`, or set the [`NO_COLOR`](https://no-color.org) environment variable to any non-empty value, to draw the interface without any color, whatever theme is configured or picked. Highlights are drawn in reverse video and all status stays readable from the markers above.
 
 ### Screen Readers
 

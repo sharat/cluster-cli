@@ -25,9 +25,11 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Workload Popup**: Inspect controllers, batch workloads, autoscaling, disruption budgets, networking, and storage with `w`
 - **Pod History**: Visual CPU and memory sparklines in pod detail view
 - **Right-sizing**: Compare each workload's CPU and memory requests with its actual usage, flag over- and under-provisioned workloads, and suggest requests (`u` from the dashboard, or `cluster rightsizing` headlessly, optionally over a Prometheus window)
+- **Cost Estimates**: `cluster cost` prices requests, usage and right-sizing savings, finds idle resources, and charges cost back by namespace or label, using your prices, OpenCost, or clearly labelled example defaults
 - **Memory Usage Bars**: Horizontal bar graphs with percentage and absolute values
 - **Incident Queue**: Monitor ranked warning and failure signals built from nodes, pods, events, and cluster-wide checks
 - **Live Updates**: Pod, node, and event changes stream in between refreshes via read-only `kubectl get --watch`
+- **Delivery Visibility**: `cluster delivery` reports Argo CD Applications, Flux resources and Helm releases with sync, health and failure state, without reading Secret data
 - **Cluster-Wide Checks**: Flags unavailable APIServices (which break `kubectl top` and HPAs), failed PersistentVolumes, namespaces stuck terminating, and unreachable admission webhooks
 - **Custom Resource Checks**: Opt-in health checks for custom resources such as cert-manager Certificates, Flux Kustomizations, and Argo CD Applications
 - **Incident Drill-Down**: Press `Enter` on an incident to jump to the related pod, node, or workload when possible
@@ -44,9 +46,10 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Built-in Updates**: Check for and install new releases with `--check-update` and `--upgrade`
 - **Cluster Identification**: Connected cluster name highlighted in header
 - **Deploy Verification**: `cluster verify deploy/api` gates a CI/CD pipeline on a rollout being healthy
-- **Read-Only by Design**: Only read-only `kubectl` commands are allowed; the app does not persist local state
+- **Read-Only by Design**: Only read-only `kubectl` commands are allowed; the TUI does not persist local state
 - **Filtering**: Search pods by name and switch namespaces interactively
-- **Configurable**: Adjust refresh rates, namespaces, and node pool filters
+- **Themes**: Built-in dark and light themes, an `auto` mode that follows the terminal background, a live-preview picker (`C`), and Ghostty/iTerm2 color scheme import ([palette credits](THEMES.md))
+- **Configurable**: Adjust refresh rates, namespaces, node pool filters, and themes
 
 ## Screenshot
 
@@ -114,6 +117,7 @@ Options:
       --no-watch                              Disable live kubectl --watch updates; only poll on the refresh interval
       --check-update                          Check for a newer release without installing it
       --upgrade                               Upgrade using the detected install method
+      --theme <NAME>                          Color theme, or "auto"
       --no-color                              Draw without colors (also set by NO_COLOR)
       --info                                  Show version, install method, and config directory
   -h, --help                               Print help
@@ -142,6 +146,11 @@ cluster --check-update
 
 # Show version and installation details
 cluster --info
+
+# Pick a theme, list themes, or import a Ghostty/iTerm2 color scheme
+cluster --theme auto
+cluster theme list
+cluster theme import MyScheme.itermcolors
 
 # Works with any Kubernetes cluster (AKS, EKS, GKE, minikube, etc.)
 # Just ensure kubectl is configured with the correct context
@@ -176,9 +185,20 @@ cluster pods --json --verbose  # Include container details
 cluster nodes --json
 cluster nodes --json --verbose  # Include full condition details
 
+# Estimate monthly cost, savings and idle resources (estimates, not your bill)
+cluster cost --waste
+cluster cost -A --by label=team --json
+
+# GitOps and Helm delivery state (Argo CD, Flux, Helm releases)
+cluster delivery --json
+
 # Stream logs from a pod
 cluster logs <pod-name> --tail 100
 cluster logs <pod-name> -c <container> --follow
+
+# Summarize logs as patterns, across a workload, and flag what is new
+cluster logs <pod-name> --patterns
+cluster logs --workload deploy/<name> --since-deploy --json
 
 # Requests vs. usage, with suggested requests
 cluster rightsizing --json
@@ -214,6 +234,8 @@ The server exposes read-only tools over stdio:
 - **describe_pod** - Detailed pod information
 - **explain_pod** - Likely causes for pod issues, each with a suggested next `kubectl` command
 - **get_logs** - Fetch pod logs
+- **log_patterns** - Summarize pod or workload logs as patterns, with new-since marking and trace IDs
+- **get_costs** - Estimated cost, savings, chargeback and idle resources
 - **list_nodes** - Node metrics and conditions
 - **list_contexts** - Available kubectl contexts
 - **get_rightsizing** - Requests vs. usage per workload, with suggested requests
@@ -280,6 +302,10 @@ crd_checks = [
   "kustomizations.kustomize.toolkit.fluxcd.io",
   "applications.argoproj.io",
 ]
+
+# Optional: link trace IDs found by `cluster logs --patterns`
+[logs]
+trace_url_template = "https://traces.example.com/trace/{trace_id}"
 ```
 
 Command-line arguments override config file settings.
@@ -315,6 +341,7 @@ Each resource in `crd_checks` is listed in the current namespace. An object is f
 | `Enter` | View selected item details (Pods or Nodes), or drill into the selected incident |
 | `w` | Toggle workload popup |
 | `u` | Open the right-sizing view |
+| `D` | Open the delivery view (Argo CD, Flux, Helm); `Tab` switches GitOps/Helm, `Enter` drills in |
 | `?` | Help: every key and marker (any view) |
 | `s` | Cycle pod sort mode |
 | `E` | Export pods to CSV |

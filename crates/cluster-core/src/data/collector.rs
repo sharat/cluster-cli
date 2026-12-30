@@ -211,12 +211,132 @@ pub fn ensure_readonly_kubectl_args(program: &str, args: &[&str]) -> Result<()> 
         anyhow::bail!("Rejected kubectl flag: {flag}");
     }
 
+    ensure_no_secret_data(args)?;
+
     match args {
         ["get", ..] | ["top", ..] | ["logs", ..] => Ok(()),
         ["config", "current-context" | "view" | "get-contexts", ..] => Ok(()),
         [] => anyhow::bail!("kubectl command is empty"),
         _ => anyhow::bail!("Rejected non-read-only kubectl command: kubectl {}", args.join(" ")),
     }
+}
+
+/// `kubectl get` flags whose value is the next argument.
+const VALUE_FLAGS: &[&str] = &[
+    "-n",
+    "--namespace",
+    "-l",
+    "--selector",
+    "-L",
+    "--label-columns",
+    "-o",
+    "--output",
+    "--context",
+    "--cluster",
+    "--user",
+    "--field-selector",
+    "--chunk-size",
+    "--request-timeout",
+    "--sort-by",
+    "--subresource",
+    "--template",
+    "-c",
+];
+
+/// Refuse any `get` that could hand Secret data to this process. A plain table
+/// listing only receives columns and object metadata from the API server,
+/// so Secrets may be listed that way and no other.
+fn ensure_no_secret_data(args: &[&str]) -> Result<()> {
+    let ["get", rest @ ..] = args else {
+        return Ok(());
+    };
+
+    let mut positionals = Vec::new();
+    let mut flags: Vec<(&str, Option<&str>)> = Vec::new();
+    let mut iter = rest.iter().copied();
+    while let Some(arg) = iter.next() {
+        if !arg.starts_with('-') || arg == "-" {
+            positionals.push(arg);
+        } else if let Some((flag, value)) = arg.split_once('=') {
+            flags.push((flag, Some(value)));
+        } else if VALUE_FLAGS.contains(&arg) {
+            flags.push((arg, iter.next()));
+        } else if !arg.starts_with("--") && arg.len() > 2 {
+            // Attached short forms: `-ojson`, `-nprod`, `-Aojson`.
+            let cluster = arg.trim_start_matches("-A");
+            let cluster = cluster.strip_prefix('-').unwrap_or(cluster);
+            if cluster.len() < arg.len() - 1 {
+                flags.push(("-A", None));
+            }
+            if let Some(first) = cluster.chars().next() {
+                let value = &cluster[first.len_utf8()..];
+                let flag = match first {
+                    'o' => "-o",
+                    'n' => "-n",
+                    'l' => "-l",
+                    'L' => "-L",
+                    _ => arg,
+                };
+                let value = if value.is_empty() { iter.next() } else { Some(value) };
+                flags.push((flag, value));
+            }
+        } else {
+            flags.push((arg, None));
+        }
+    }
+
+    // A manifest file can name a Secret without it appearing in the arguments.
+    if flags.iter().any(|(flag, _)| matches!(*flag, "-f" | "--filename" | "-k" | "--kustomize")) {
+        anyhow::bail!("Rejected kubectl get from a file");
+    }
+
+    let names_secrets = positionals.iter().flat_map(|arg| arg.split(',')).any(|resource| {
+        let kind = resource.split(['/', '.']).next().unwrap_or_default();
+        kind.eq_ignore_ascii_case("secret") || kind.eq_ignore_ascii_case("secrets")
+    });
+    if !names_secrets {
+        return Ok(());
+    }
+
+    // An allow-list: anything unknown is refused.
+    for (flag, value) in flags {
+        let allowed = match flag {
+            "-A" | "--all-namespaces" | "-n" | "--namespace" | "-l" | "--selector" | "-L"
+            | "--label-columns" | "--show-labels" | "--show-kind" | "--no-headers"
+            | "--context" | "--field-selector" | "--chunk-size" | "--request-timeout"
+            | "--ignore-not-found" => true,
+            "-o" | "--output" => value.is_some_and(is_metadata_only_output),
+            _ => false,
+        };
+        if !allowed {
+            anyhow::bail!("Rejected kubectl flag for secrets (secret data is never read): {flag}");
+        }
+    }
+    Ok(())
+}
+
+/// Whether an `-o` value cannot print Secret data. Annotations are excluded:
+/// `last-applied-configuration` can carry a copy of it.
+fn is_metadata_only_output(output: &str) -> bool {
+    if matches!(output, "wide" | "name") {
+        return true;
+    }
+    let Some(columns) = output.strip_prefix("custom-columns=") else {
+        return false;
+    };
+    columns.split(',').all(|column| {
+        let Some((_, path)) = column.split_once(':') else {
+            return false;
+        };
+        let path = path.strip_prefix('{').and_then(|p| p.strip_suffix('}')).unwrap_or(path);
+        let path = path.strip_prefix('.').unwrap_or(path);
+        !path.contains(['{', '}', '*', '@', '$', '[', '('])
+            && !path.contains("..")
+            && (matches!(
+                path,
+                "metadata.name" | "metadata.namespace" | "metadata.creationTimestamp"
+            ) || path.starts_with("metadata.labels."))
+    })
 }
 
 /// Usage metrics are best-effort: when `kubectl top` fails (e.g. metrics-server
@@ -357,7 +477,7 @@ pub fn build_node_metrics<'a>(
     nodes
 }
 
-const NODE_POOL_LABEL_KEYS: &[&str] = &[
+pub(crate) const NODE_POOL_LABEL_KEYS: &[&str] = &[
     "kubernetes.azure.com/agentpool",
     "agentpool",
     "eks.amazonaws.com/nodegroup",
@@ -2321,6 +2441,61 @@ mod tests {
         assert!(ensure_readonly_kubectl_args("kubectl", &["apply", "-f", "x.yaml"]).is_err());
         assert!(ensure_readonly_kubectl_args("kubectl", &["config", "set-context", "x"]).is_err());
         assert!(ensure_readonly_kubectl_args("bash", &["-lc", "kubectl get pods"]).is_err());
+    }
+
+    #[test]
+    fn secret_listings_that_could_carry_data_are_rejected() {
+        let rejected: &[&[&str]] = &[
+            &["get", "secrets", "-o", "json"],
+            &["get", "secret", "-o=yaml"],
+            &["get", "secret/db", "--output", "json"],
+            &["get", "secrets/db", "--output=yaml"],
+            &["get", "secrets", "-A", "-ojson"],
+            &["get", "secrets", "-Aoyaml"],
+            &["get", "-o", "json", "secrets"],
+            &["get", "-n", "prod", "Secrets", "-o", "json"],
+            &["get", "secrets.v1.", "--all-namespaces", "-o", "json"],
+            &["get", "pods,secrets", "-o", "json"],
+            &["get", "secrets", "-o", "jsonpath={.items[*].data}"],
+            &["get", "secrets", "-o", "jsonpath-file=x"],
+            &["get", "secrets", "-o", "go-template={{.data}}"],
+            &["get", "secrets", "-o", "template", "--template={{.data}}"],
+            &["get", "secrets", "--template", "{{.data}}"],
+            &["get", "secrets", "-o", "custom-columns=D:.data"],
+            &["get", "secrets", "-o", "custom-columns=D:.stringData.password"],
+            &["get", "secrets", "-o", "custom-columns=N:.metadata.name,D:.data.tls"],
+            &["get", "secrets", "-o", "custom-columns=A:.metadata.annotations"],
+            &["get", "secrets", "-o", "custom-columns=A:..data"],
+            &["get", "secrets", "-o", "custom-columns=A:{.metadata.name}{.data}"],
+            &["get", "secrets", "-o", "custom-columns-file=x"],
+            &["get", "secrets", "--sort-by", ".metadata.name"],
+            &["get", "secrets", "--server-print=false"],
+            &["get", "-f", "secret.yaml", "-o", "json"],
+        ];
+        for args in rejected {
+            assert!(ensure_readonly_kubectl_args("kubectl", args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn metadata_only_secret_listings_are_allowed() {
+        let allowed: &[&[&str]] = &[
+            &["get", "secrets", "--all-namespaces", "-l", "owner=helm", "-L", "status"],
+            &["get", "secrets", "-A", "--show-labels", "--no-headers"],
+            &["get", "secrets", "-n", "prod", "-o", "wide"],
+            &[
+                "get",
+                "secrets",
+                "-o",
+                "custom-columns=NS:.metadata.namespace,S:.metadata.labels.status",
+            ],
+            // A namespace or selector that merely contains the word is not a Secret.
+            &["get", "pods", "-n", "secrets", "-o", "json"],
+            &["get", "externalsecrets.external-secrets.io", "-o", "json"],
+        ];
+        for args in allowed {
+            assert!(ensure_readonly_kubectl_args("kubectl", args).is_ok(), "{args:?}");
+        }
     }
 
     #[test]

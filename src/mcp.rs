@@ -3,8 +3,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
 
+use crate::cli::KubectlOptions;
 use crate::config::Config;
+use crate::cost_cmd::{CostArgs, collect_report};
 use crate::data::collector;
+use crate::data::cost::GroupBy;
 use crate::data::diagnosis::diagnose_pod;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
@@ -16,6 +19,7 @@ use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
 };
+use crate::log_insights;
 
 /// `verify_rollout` blocks the (sequential) server while it polls, so its
 /// durations are capped far below the CLI defaults.
@@ -297,6 +301,7 @@ impl ClusterMcpServer {
                         }
                     }
                 },
+                crate::delivery::tool_definition(),
                 {
                     "name": "verify_rollout",
                     "description": "Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy (read-only). Waits for the rollout to complete and watches the new pods, so the call blocks for up to timeout_seconds + settle_seconds (at most 150s). Verdict is healthy, failed, or timeout (still progressing: call again).",
@@ -331,6 +336,20 @@ impl ClusterMcpServer {
                             "namespace": {"type": "string", "description": "Kubernetes namespace"},
                             "window": {"type": "string", "description": "Prometheus lookback such as 12h or 7d (default: configured window, then 7d)"},
                             "percentile": {"type": "number", "description": "Prometheus usage percentile, above 0 and at most 1 (default: 0.95)"}
+                        }
+                    }
+                },
+                log_insights::mcp_tool(),
+                {
+                    "name": "get_costs",
+                    "description": "Estimate monthly allocated, used and reclaimable cost by workload, with chargeback and optionally idle resources. Figures are estimates; each names its pricing source (example defaults, configured prices, or OpenCost).",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "namespace": {"type": "string", "description": "Kubernetes namespace (defaults to configured namespace or 'default')"},
+                            "all_namespaces": {"type": "boolean", "description": "Report on all namespaces", "default": false},
+                            "by": {"type": "string", "description": "Chargeback grouping: 'namespace' or 'label=<key>'", "default": "namespace"},
+                            "include_waste": {"type": "boolean", "description": "Also list idle and wasted resources", "default": false}
                         }
                     }
                 }
@@ -483,6 +502,20 @@ impl ClusterMcpServer {
                 tool_text(&JsonOutput::new(output))
             }
 
+            "list_deliveries" => {
+                // Unlike the other tools, no namespace means all of them.
+                if let Some(namespace) = requested_namespace {
+                    collector::validate_namespace(namespace)?;
+                }
+                let source = optional_string(arguments, "source")?;
+                let unhealthy_only =
+                    arguments.get("unhealthy_only").and_then(Value::as_bool).unwrap_or(false);
+                let output =
+                    crate::delivery::tool_output(source, requested_namespace, unhealthy_only)
+                        .await?;
+                tool_text(&output)
+            }
+
             "verify_rollout" => {
                 let report = self.verify_rollout(arguments).await?;
                 tool_text(&JsonOutput::new(report))
@@ -524,6 +557,32 @@ impl ClusterMcpServer {
                 let result =
                     usage::rightsizing(namespace, &self.config.prometheus, overrides).await?;
                 tool_text(&JsonOutput::new(result.report()))
+            }
+
+            "get_costs" => {
+                let flag = |key| arguments.get(key).and_then(Value::as_bool).unwrap_or(false);
+                let all_namespaces = flag("all_namespaces");
+                let args = CostArgs {
+                    all_namespaces,
+                    waste: flag("include_waste"),
+                    by: optional_string(arguments, "by")?
+                        .map(GroupBy::parse)
+                        .transpose()
+                        .map_err(anyhow::Error::msg)?,
+                    kubectl_opts: KubectlOptions {
+                        context: None,
+                        namespace: (!all_namespaces)
+                            .then(|| namespace().map(String::from))
+                            .transpose()?,
+                    },
+                    ..CostArgs::default()
+                };
+                tool_text(&JsonOutput::new(collect_report(&self.config, &args).await?))
+            }
+
+            "log_patterns" => {
+                let report = log_insights::mcp_report(&self.config, arguments).await?;
+                tool_text(&JsonOutput::new(report))
             }
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),

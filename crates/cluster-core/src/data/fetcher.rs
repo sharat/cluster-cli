@@ -6,6 +6,7 @@ use tokio::time::Instant;
 use tracing::error;
 
 use crate::config::Config;
+use crate::data::delivery_fetch::{Sources, fetch_delivery};
 use crate::data::models::{
     ClusterSnapshot, ConnectionIssue, ConnectionIssueKind, MAX_EVENT_CACHE_ENTRIES, ResourceProblem,
 };
@@ -57,6 +58,46 @@ impl ClusterChecks {
         match self.checked_at {
             Some(at) => at.elapsed() >= CLUSTER_CHECK_INTERVAL,
             None => true,
+        }
+    }
+}
+
+/// The delivery refresh, alive while the Delivery view is in use. It runs in
+/// its own task so its kubectl calls never delay polls or key commands.
+#[derive(Default)]
+struct DeliveryRefresh {
+    namespace: Option<String>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl DeliveryRefresh {
+    fn watch(&mut self, namespace: String, tx: &mpsc::Sender<AppEvent>) {
+        // A fetch for another scope is obsolete; aborting it kills its kubectl.
+        self.stop();
+        self.namespace = Some(namespace);
+        self.refresh(tx);
+    }
+
+    /// Start a fetch unless one is still running or nothing is watched.
+    fn refresh(&mut self, tx: &mpsc::Sender<AppEvent>) {
+        let Some(namespace) = self.namespace.clone() else {
+            return;
+        };
+        if self.task.as_ref().is_some_and(|task| !task.is_finished()) {
+            return;
+        }
+        let tx = tx.clone();
+        self.task = Some(tokio::spawn(collector::inherit_context(async move {
+            let snapshot = Box::new(fetch_delivery(&namespace, Sources::ALL).await);
+            let event = DataEvent::Delivery { namespace, snapshot };
+            let _ = tx.send(AppEvent::Data(event)).await;
+        })));
+    }
+
+    fn stop(&mut self) {
+        self.namespace = None;
+        if let Some(task) = self.task.take() {
+            task.abort();
         }
     }
 }
@@ -125,10 +166,12 @@ impl Fetcher {
 
         let mut log_cancel: Option<oneshot::Sender<()>> = None;
         let mut log_task: Option<tokio::task::JoinHandle<()>> = None;
+        let mut delivery = DeliveryRefresh::default();
 
         loop {
             tokio::select! {
                 _ = interval.tick() => {
+                    delivery.refresh(&self.tx);
                     if current_namespace.trim().is_empty() {
                         continue;
                     }
@@ -210,6 +253,10 @@ impl Fetcher {
                         FetchCommand::StopLogStream => {
                             stop_log_stream(&mut log_cancel, &mut log_task).await;
                         }
+                        FetchCommand::WatchDelivery { namespace } => {
+                            delivery.watch(namespace, &self.tx);
+                        }
+                        FetchCommand::StopDelivery => delivery.stop(),
                         FetchCommand::FetchNamespaces => {
                             self.fetch_namespaces().await;
                         }
@@ -548,7 +595,7 @@ fn export_path(path: &str) -> Result<&std::path::Path, String> {
     Ok(candidate)
 }
 
-fn create_export(path: &str) -> Result<std::fs::File, String> {
+pub(crate) fn create_export(path: &str) -> Result<std::fs::File, String> {
     let candidate = export_path(path)?;
     let mut options = std::fs::OpenOptions::new();
     // Set permissions at creation, before any sensitive data is written.

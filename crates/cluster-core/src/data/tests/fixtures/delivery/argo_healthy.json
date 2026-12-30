@@ -1,0 +1,17 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {"name": "web", "namespace": "argocd"},
+  "spec": {
+    "project": "shop",
+    "destination": {"server": "https://kubernetes.default.svc", "namespace": "shop"},
+    "source": {"repoURL": "https://github.com/example/deploy.git", "path": "apps/web", "targetRevision": "main"}
+  },
+  "status": {
+    "sync": {"status": "Synced", "revision": "4f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b"},
+    "health": {"status": "Healthy"},
+    "operationState": {"phase": "Succeeded", "message": "successfully synced", "finishedAt": "2026-12-01T10:00:00Z"},
+    "reconciledAt": "2026-12-01T10:05:00Z",
+    "resources": [{"kind": "Deployment", "namespace": "shop", "name": "web", "status": "Synced", "health": {"status": "Healthy"}}]
+  }
+}

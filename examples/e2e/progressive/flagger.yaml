@@ -1,0 +1,44 @@
+# Blue/green only: weighted canaries need an ingress controller or a mesh.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bg-succeeds, namespace: flagger-demo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: bg-succeeds}}
+  template:
+    metadata: {labels: {app: bg-succeeds}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9", ports: [{containerPort: 80}]}]
+---
+apiVersion: flagger.app/v1beta1
+kind: Canary
+metadata: {name: bg-succeeds, namespace: flagger-demo}
+spec:
+  provider: kubernetes
+  targetRef: {apiVersion: apps/v1, kind: Deployment, name: bg-succeeds}
+  progressDeadlineSeconds: 60
+  service: {port: 80}
+  analysis: {interval: 5s, threshold: 2, iterations: 3}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bg-fails, namespace: flagger-demo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: bg-fails}}
+  template:
+    metadata: {labels: {app: bg-fails}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9", ports: [{containerPort: 80}]}]
+---
+apiVersion: flagger.app/v1beta1
+kind: Canary
+metadata: {name: bg-fails, namespace: flagger-demo}
+spec:
+  provider: kubernetes
+  targetRef: {apiVersion: apps/v1, kind: Deployment, name: bg-fails}
+  progressDeadlineSeconds: 20
+  service: {port: 80}
+  analysis: {interval: 5s, threshold: 2, iterations: 3}

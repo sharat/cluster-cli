@@ -3,6 +3,7 @@ use clap::Args;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+use crate::data::cost::CostConfig;
 use crate::data::prometheus::PrometheusConfig;
 
 #[derive(Args, Debug, Default, Clone)]
@@ -30,6 +31,17 @@ pub struct ConfigOverrides {
     /// Disable live `kubectl --watch` updates and only poll on the refresh interval
     #[arg(long)]
     no_watch: bool,
+
+    /// Color theme: "terminal", "auto", or a name from `cluster theme list`
+    #[arg(long, value_name = "NAME")]
+    theme: Option<String>,
+}
+
+impl ConfigOverrides {
+    /// The namespace given with the global `--namespace` flag, if any.
+    pub fn namespace_flag(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
 }
 
 /// Bounds for the refresh interval. Zero would divide by zero when aligning
@@ -59,10 +71,37 @@ pub struct Config {
     /// Optional Prometheus backend for right-sizing (`[prometheus]`).
     #[serde(default)]
     pub prometheus: PrometheusConfig,
+    /// Price model and OpenCost settings for `cluster cost`.
+    #[serde(default)]
+    pub cost: Option<CostConfig>,
+    /// The `[logs]` table.
+    #[serde(default)]
+    pub logs: crate::data::log_patterns::LogsConfig,
+    /// Color theme name, or `auto` to follow the terminal background.
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Theme used by `auto` on dark backgrounds.
+    #[serde(default = "default_theme_dark")]
+    pub theme_dark: String,
+    /// Theme used by `auto` on light backgrounds.
+    #[serde(default = "default_theme_light")]
+    pub theme_light: String,
 }
 
 fn default_watch() -> bool {
     true
+}
+
+fn default_theme() -> String {
+    "terminal".to_string()
+}
+
+fn default_theme_dark() -> String {
+    "tokyo-night".to_string()
+}
+
+fn default_theme_light() -> String {
+    "catppuccin-latte".to_string()
 }
 
 impl Default for Config {
@@ -76,6 +115,11 @@ impl Default for Config {
             watch: default_watch(),
             crd_checks: Vec::new(),
             prometheus: PrometheusConfig::default(),
+            cost: None,
+            logs: Default::default(),
+            theme: default_theme(),
+            theme_dark: default_theme_dark(),
+            theme_light: default_theme_light(),
         }
     }
 }
@@ -115,6 +159,9 @@ impl Config {
         }
         if let Some(filter) = overrides.node_pool_filter {
             config.node_pool_filter = Some(filter);
+        }
+        if let Some(theme) = overrides.theme {
+            config.theme = theme;
         }
         if overrides.no_watch {
             config.watch = false;
@@ -187,6 +234,19 @@ mod tests {
         let config = Config::load_from_overrides(args.config).expect("config should load");
 
         assert_eq!(config.node_pool_filter.as_deref(), Some("workers"));
+    }
+
+    #[test]
+    fn theme_comes_from_the_file_and_the_flag_wins() {
+        let file: Config = toml::from_str("theme = \"nord\"\ntheme_light = \"gruvbox-light\"")
+            .expect("theme keys should parse");
+        assert_eq!((file.theme.as_str(), file.theme_light.as_str()), ("nord", "gruvbox-light"));
+        assert_eq!(file.theme_dark, "tokyo-night");
+        assert_eq!(Config::default().theme, "terminal");
+
+        let args = TestCli::parse_from(["cluster-cli", "--theme", "dracula"]);
+        let config = Config::load_from_overrides(args.config).expect("config should load");
+        assert_eq!(config.theme, "dracula");
     }
 
     #[test]

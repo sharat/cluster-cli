@@ -1,7 +1,7 @@
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, Paragraph, Wrap},
 };
@@ -35,7 +35,7 @@ fn render_header(f: &mut Frame, area: Rect, app: &AppState) {
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_style(theme::focused_border_style());
 
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -84,7 +84,7 @@ fn render_timeline(f: &mut Frame, area: Rect, app: &AppState) {
         let block = Block::default()
             .title(" Timeline ")
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::DarkGray));
+            .border_style(theme::normal_border_style());
 
         let inner = block.inner(area);
         f.render_widget(block, area);
@@ -103,7 +103,7 @@ fn render_timeline(f: &mut Frame, area: Rect, app: &AppState) {
     let block = Block::default()
         .title(format!(" Timeline ({} entries) ", entries.len()))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_style(theme::focused_border_style());
 
     let list = List::new(items).block(block);
 
@@ -134,7 +134,7 @@ fn create_timeline_item(entry: &TimelineEntry, selected: bool) -> ListItem<'_> {
             format!("{:<10} ", severity_label),
             Style::default().fg(severity_color).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(format!("{:<15} ", kind_label), Style::default().fg(Color::Cyan)),
+        Span::styled(format!("{:<15} ", kind_label), Style::default().fg(theme::active().accent)),
     ];
 
     // Add precursor indicator before resource name
@@ -155,7 +155,7 @@ fn create_timeline_item(entry: &TimelineEntry, selected: bool) -> ListItem<'_> {
     if !namespace_display.is_empty() {
         spans.push(Span::styled(
             format!("{:<15} ", namespace_display),
-            Style::default().fg(Color::Magenta),
+            Style::default().fg(theme::active().highlight),
         ));
     }
 
@@ -203,9 +203,14 @@ fn render_status_bar(f: &mut Frame, area: Rect, app: &AppState) {
     };
 
     let help_text = vec![
-        Span::styled(format!(" {} | ", cursor_display), Style::default().fg(Color::Cyan)),
+        Span::styled(
+            format!(" {} | ", cursor_display),
+            Style::default().fg(theme::active().accent),
+        ),
         Span::styled("?", Style::default().add_modifier(Modifier::BOLD)),
         Span::raw(" Help | "),
+        Span::styled("C", Style::default().add_modifier(Modifier::BOLD)),
+        Span::raw(" Theme | "),
         Span::styled("q", Style::default().add_modifier(Modifier::BOLD)),
         Span::raw(" Back | "),
         Span::styled("↑/k", Style::default().add_modifier(Modifier::BOLD)),
@@ -222,8 +227,7 @@ fn render_status_bar(f: &mut Frame, area: Rect, app: &AppState) {
         Span::raw(" Clear Filters "),
     ];
 
-    let block =
-        Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray));
+    let block = Block::default().borders(Borders::ALL).border_style(theme::normal_border_style());
 
     let inner = block.inner(area);
     f.render_widget(block, area);
