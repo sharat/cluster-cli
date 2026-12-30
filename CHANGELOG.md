@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Summarize logs as patterns with `cluster logs <pod> --patterns` or across a workload with `--workload deploy/<name>`, with counts, levels, examples and `--json`; also available as the `log_patterns` MCP tool
+- Mark log patterns that are new with `--new-since <time|duration>` or `--since-deploy`
+- Extract trace IDs from logs and link them to a tracing UI with `[logs] trace_url_template`
 - Add a TUI Delivery view (`D`) with GitOps and Helm tabs, severity markers, and drill-down from unhealthy resources to pod diagnosis
 - Add color themes: built-in dark and light themes alongside the default `terminal` theme, `theme`/`theme_dark`/`theme_light` settings and `--theme`, an `auto` mode that follows the terminal background, and a picker with live preview (`C`); `NO_COLOR` still wins
 - Add custom theme files, `cluster theme list`, and `cluster theme import` for Ghostty and iTerm2 color schemes

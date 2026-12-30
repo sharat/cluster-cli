@@ -1,0 +1,45 @@
+# Chatty workload for `cluster logs --patterns`: INFO lines with varying IDs,
+# a periodic ERROR line and a line carrying a W3C traceparent.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-demo
+  namespace: default
+  labels:
+    app: log-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: log-demo
+  template:
+    metadata:
+      labels:
+        app: log-demo
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: app
+        image: busybox:1.36
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          i=0
+          while true; do
+            i=$((i + 1))
+            echo "INFO handled request id=$i user=user-$((i * 13)) in $((i % 50))ms"
+            if [ $((i % 3)) -eq 0 ]; then
+              echo "ERROR payment $i failed: upstream timeout after $((i * 7))ms"
+            fi
+            if [ $((i % 4)) -eq 0 ]; then
+              echo "INFO outbound call traceparent=00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+            fi
+            sleep 1
+          done
+        resources:
+          requests:
+            cpu: 5m
+            memory: 8Mi
+          limits:
+            cpu: 50m
+            memory: 32Mi

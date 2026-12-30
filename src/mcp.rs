@@ -14,6 +14,7 @@ use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
 };
+use crate::log_insights;
 
 /// `verify_rollout` blocks the (sequential) server while it polls, so its
 /// durations are capped far below the CLI defaults.
@@ -320,7 +321,8 @@ impl ClusterMcpServer {
                         "type": "object",
                         "properties": {}
                     }
-                }
+                },
+                log_insights::mcp_tool()
             ]
         })
     }
@@ -505,6 +507,11 @@ impl ClusterMcpServer {
                 });
 
                 tool_text(&result)
+            }
+
+            "log_patterns" => {
+                let report = log_insights::mcp_report(&self.config, arguments).await?;
+                tool_text(&JsonOutput::new(report))
             }
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),

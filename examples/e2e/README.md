@@ -89,6 +89,21 @@ kind delete cluster --name cluster-cli-e2e
 
 ---
 
+## 🔎 Log Patterns Across Rollouts
+
+`test-log-patterns.sh` stalls the rollout of a Deployment, a StatefulSet and a DaemonSet, then checks that `cluster logs --since-deploy` marks only the new error as new. It also reads the largest `--tail` and the klog output of the control plane. CI runs it in the main E2E job.
+
+```bash
+export KUBECONFIG=$(mktemp)
+kind create cluster --name cluster-cli-e2e
+CLUSTER=./target/release/cluster ./examples/e2e/test-log-patterns.sh
+kind delete cluster --name cluster-cli-e2e
+```
+
+It refuses to run unless the current context is a kind cluster on `127.0.0.1`.
+
+---
+
 ## 🚦 Progressive Delivery and Change Correlation
 
 `test-progressive.sh` runs real Argo Rollouts, Flagger, Argo CD and Flux controllers, makes good and bad changes, and checks the `cluster-core` parsers against the objects they produce. CI runs it as the "E2E Progressive" job.

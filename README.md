@@ -190,6 +190,10 @@ cluster delivery --json
 # Stream logs from a pod
 cluster logs <pod-name> --tail 100
 cluster logs <pod-name> -c <container> --follow
+
+# Summarize logs as patterns, across a workload, and flag what is new
+cluster logs <pod-name> --patterns
+cluster logs --workload deploy/<name> --since-deploy --json
 ```
 
 ### Deploy Verification (CI/CD gate)
@@ -221,6 +225,7 @@ The server exposes read-only tools over stdio:
 - **describe_pod** - Detailed pod information
 - **explain_pod** - Likely causes for pod issues, each with a suggested next `kubectl` command
 - **get_logs** - Fetch pod logs
+- **log_patterns** - Summarize pod or workload logs as patterns, with new-since marking and trace IDs
 - **list_nodes** - Node metrics and conditions
 - **list_contexts** - Available kubectl contexts
 - **verify_rollout** - Whether a rollout is healthy (waits at most 120s, then settles for at most 30s)
@@ -286,6 +291,10 @@ crd_checks = [
   "kustomizations.kustomize.toolkit.fluxcd.io",
   "applications.argoproj.io",
 ]
+
+# Optional: link trace IDs found by `cluster logs --patterns`
+[logs]
+trace_url_template = "https://traces.example.com/trace/{trace_id}"
 ```
 
 Command-line arguments override config file settings.

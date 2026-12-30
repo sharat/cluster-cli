@@ -65,6 +65,9 @@ pub struct Config {
     /// incident queue, e.g. `certificates.cert-manager.io`.
     #[serde(default)]
     pub crd_checks: Vec<String>,
+    /// The `[logs]` table.
+    #[serde(default)]
+    pub logs: crate::data::log_patterns::LogsConfig,
     /// Color theme name, or `auto` to follow the terminal background.
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -102,6 +105,7 @@ impl Default for Config {
             node_pool_filter: None,
             watch: default_watch(),
             crd_checks: Vec::new(),
+            logs: Default::default(),
             theme: default_theme(),
             theme_dark: default_theme_dark(),
             theme_light: default_theme_light(),
