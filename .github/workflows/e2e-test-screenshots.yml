@@ -226,7 +226,10 @@ jobs:
           jq -e '.result.content[0].text | fromjson | .data.total_patterns >= 3' mcp.json
           # Plain streaming is unchanged.
           $cluster logs "$pod" --tail 5 | grep -q "handled request"
-      
+
+      - name: Log patterns across stalled rollouts
+        run: ./examples/e2e/test-log-patterns.sh
+
       - name: Convert ANSI to PNG
         run: |
           # Convert all ANSI text files to PNG
