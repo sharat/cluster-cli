@@ -1,0 +1,96 @@
+# Plain workloads: one per kind of change that `workload_changes` reports.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: image, namespace: changes}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: image}}
+  template:
+    metadata: {labels: {app: image}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: config, namespace: changes}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: config}}
+  template:
+    metadata: {labels: {app: config}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: restart, namespace: changes}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: restart}}
+  template:
+    metadata: {labels: {app: restart}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rollback, namespace: changes}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: rollback}}
+  template:
+    metadata: {labels: {app: rollback}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scale, namespace: changes}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: scale}}
+  template:
+    metadata: {labels: {app: scale}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: crash, namespace: changes}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: crash}}
+  template:
+    metadata: {labels: {app: crash}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: sts-image, namespace: changes}
+spec:
+  replicas: 1
+  serviceName: sts-image
+  selector: {matchLabels: {app: sts-image}}
+  template:
+    metadata: {labels: {app: sts-image}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: ds-image, namespace: changes}
+spec:
+  selector: {matchLabels: {app: ds-image}}
+  template:
+    metadata: {labels: {app: ds-image}, annotations: {checksum/config: "1"}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]

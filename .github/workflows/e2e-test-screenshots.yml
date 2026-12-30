@@ -465,3 +465,50 @@ jobs:
         run: |
           kubectl get pods,secrets,configmaps -A || true
           kubectl get applications.argoproj.io,kustomizations.kustomize.toolkit.fluxcd.io -A -o yaml || true
+
+  # The change correlation and progressive delivery parsers against real Argo
+  # Rollouts, Flagger, Argo CD and Flux controllers.
+  e2e-progressive:
+    name: E2E Progressive (Argo Rollouts, Flagger, Argo CD, Flux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cluster-cli-progressive
+          wait: 60s
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Run the scenarios
+        run: ./examples/e2e/test-progressive.sh "$RUNNER_TEMP/progressive"
+
+      - name: Upload captured objects
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-progressive-objects
+          path: ${{ runner.temp }}/progressive/*.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Collect cluster state for debugging
+        if: failure()
+        run: |
+          kubectl get pods -A || true
+          kubectl get rollouts,canaries,applications,kustomizations,helmreleases -A || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
