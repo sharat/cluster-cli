@@ -312,6 +312,10 @@ impl ObjectVersion {
 // Workload revisions
 // ---------------------------------------------------------------------------
 
+/// Set on a ReplicaSet once a rollback has made it current again.
+const REVISION_HISTORY: [&str; 2] =
+    ["deployment.kubernetes.io/revision-history", "rollout.argoproj.io/revision-history"];
+
 struct Revision<'a> {
     object: &'a Value,
     number: u64,
@@ -356,8 +360,7 @@ pub fn workload_changes(revisions: &Value, events: &Value) -> Vec<ChangeEvent> {
                 || current
                     .object
                     .pointer("/metadata/annotations")
-                    .and_then(|a| a.get("deployment.kubernetes.io/revision-history"))
-                    .is_some();
+                    .is_some_and(|a| REVISION_HISTORY.iter().any(|key| a.get(key).is_some()));
             let at = if reused {
                 // Only the newest revision's event can be attributed to it.
                 if i + 1 != history.len() {
@@ -461,15 +464,46 @@ fn annotations(object: &Value) -> BTreeMap<String, String> {
 }
 
 fn scaled_up_at(events: &Value, namespace: &str, replica_set: &str) -> Option<Timestamp> {
-    let prefix = format!("Scaled up replica set {replica_set} ");
     items(events)
         .iter()
         .filter(|e| {
             text(e, "/involvedObject/namespace").unwrap_or_default() == namespace
-                && text(e, "/message").is_some_and(|m| m.starts_with(&prefix))
+                && text(e, "/message").as_deref().and_then(parse_scaling).is_some_and(|s| {
+                    // Later canary steps and manual scaling start above zero.
+                    s.replica_set == replica_set && s.to > 0 && s.from.unwrap_or(0) == 0
+                })
         })
         .filter_map(event_time)
         .max()
+}
+
+struct Scaling<'a> {
+    replica_set: &'a str,
+    /// Absent in the messages of old Kubernetes versions.
+    from: Option<u32>,
+    to: u32,
+}
+
+/// Parses the message of a `ScalingReplicaSet` event. The wording differs by
+/// controller and version:
+/// - Deployment: `Scaled up replica set api-abc from 1 to 3`, or in older
+///   versions `Scaled up replica set api-abc to 3 from 1` and `... to 3`
+/// - Argo Rollouts: `Scaled up ReplicaSet api-abc (revision 2) from 1 to 3`
+fn parse_scaling(message: &str) -> Option<Scaling<'_>> {
+    let rest =
+        message.strip_prefix("Scaled up ").or_else(|| message.strip_prefix("Scaled down "))?;
+    let rest = rest.strip_prefix("replica set ").or_else(|| rest.strip_prefix("ReplicaSet "))?;
+    let mut words = rest.split_whitespace();
+    let replica_set = words.next()?;
+    let (mut from, mut to) = (None, None);
+    while let Some(word) = words.next() {
+        match word {
+            "from" => from = Some(words.next()?.parse().ok()?),
+            "to" => to = Some(words.next()?.parse().ok()?),
+            _ => {}
+        }
+    }
+    Some(Scaling { replica_set, from, to: to? })
 }
 
 /// Replica count changes from Deployment `ScalingReplicaSet` events. Scaling
@@ -487,12 +521,9 @@ pub fn scale_changes(
                 && text(e, "/involvedObject/kind").as_deref() == Some("Deployment")
         })
         .filter_map(|event| {
-            // "Scaled up replica set api-abc to 5 from 3"
             let message = text(event, "/message")?;
-            let (_, counts) = message.split_once(" to ")?;
-            let (to, from) = counts.split_once(" from ")?;
-            let to: u32 = to.parse().ok()?;
-            let from: u32 = from.split_whitespace().next()?.parse().ok()?;
+            let Scaling { from, to, .. } = parse_scaling(&message)?;
+            let from = from?;
             if from == 0 {
                 return None;
             }
@@ -1174,5 +1205,60 @@ mod tests {
         let changes = workload_changes(&json!({ "items": [first, second] }), &Value::Null);
         assert_eq!(changes[1].kind, ChangeKind::Config);
         assert!(!format!("{changes:?}").contains("sentinel"));
+    }
+
+    /// Messages recorded from Kubernetes 1.37 and Argo Rollouts 1.11, plus the
+    /// two older Deployment wordings.
+    #[test]
+    fn scaling_messages_of_every_controller_are_parsed() {
+        for (message, expected) in [
+            ("Scaled up replica set api-1 from 1 to 3", Some(("api-1", Some(1), 3))),
+            ("Scaled down replica set api-1 from 1 to 0", Some(("api-1", Some(1), 0))),
+            ("Scaled up replica set api-1 to 5 from 3", Some(("api-1", Some(3), 5))),
+            ("Scaled up replica set api-1 to 1", Some(("api-1", None, 1))),
+            ("Scaled up ReplicaSet api-1 (revision 3) from 0 to 1", Some(("api-1", Some(0), 1))),
+            ("Rollout updated to revision 3", None),
+            ("Scaled up replica set api-1", None),
+        ] {
+            let parsed = parse_scaling(message).map(|s| (s.replica_set, s.from, s.to));
+            assert_eq!(parsed, expected, "{message}");
+        }
+    }
+
+    /// The reused ReplicaSet is scaled up again later; the rollback is still
+    /// timed by its first scale-up from zero.
+    #[test]
+    fn argo_rollback_is_timed_by_its_scale_up_from_zero() {
+        let replica_set = |name: &str, revision: &str, created: &str, image: &str| {
+            json!({
+                "metadata": {
+                    "name": name, "namespace": "shop", "creationTimestamp": created,
+                    "annotations": { "rollout.argoproj.io/revision": revision },
+                    "ownerReferences": [{ "kind": "Rollout", "name": "api", "controller": true }],
+                },
+                "spec": { "template": { "spec": {
+                    "containers": [{ "name": "app", "image": image }]
+                } } },
+            })
+        };
+        let event = |time: &str, message: &str| {
+            json!({
+                "reason": "ScalingReplicaSet", "message": message, "lastTimestamp": time,
+                "involvedObject": { "kind": "Rollout", "name": "api", "namespace": "shop" },
+            })
+        };
+        let revisions = json!({ "items": [
+            replica_set("api-a", "3", "2026-01-01T10:00:00Z", "api:1"),
+            replica_set("api-b", "2", "2026-01-01T11:00:00Z", "api:2"),
+        ] });
+        let events = json!({ "items": [
+            event("2026-01-01T12:00:00Z", "Scaled up ReplicaSet api-a (revision 3) from 0 to 1"),
+            event("2026-01-01T12:05:00Z", "Scaled up ReplicaSet api-a (revision 3) from 1 to 4"),
+        ] });
+
+        let changes = workload_changes(&revisions, &events);
+        let back = changes.last().unwrap();
+        assert_eq!(back.at, "2026-01-01T12:00:00Z".parse::<Timestamp>().unwrap());
+        assert_eq!((back.from.as_deref(), back.to.as_deref()), (Some("api:2"), Some("api:1")));
     }
 }
