@@ -1,0 +1,12 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {"name": "worker", "namespace": "team-a"},
+  "spec": {"project": "default", "destination": {"server": "https://kubernetes.default.svc", "namespace": "jobs"}},
+  "status": {
+    "sync": {"status": "Synced"},
+    "health": {"status": "Degraded"},
+    "operationState": {"phase": "Failed", "message": "one or more objects failed to apply"},
+    "resources": [{"kind": "Deployment", "namespace": "jobs", "name": "worker", "status": "Synced", "health": {"status": "Degraded", "message": "Progress deadline exceeded"}}]
+  }
+}

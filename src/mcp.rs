@@ -295,6 +295,7 @@ impl ClusterMcpServer {
                         }
                     }
                 },
+                crate::delivery::tool_definition(),
                 {
                     "name": "verify_rollout",
                     "description": "Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy (read-only). Waits for the rollout to complete and watches the new pods, so the call blocks for up to timeout_seconds + settle_seconds (at most 150s). Verdict is healthy, failed, or timeout (still progressing: call again).",
@@ -467,6 +468,20 @@ impl ClusterMcpServer {
                 let snapshot = self.fetch_snapshot(namespace()?).await?;
                 let output = build_nodes_output(&snapshot, verbose);
                 tool_text(&JsonOutput::new(output))
+            }
+
+            "list_deliveries" => {
+                // Unlike the other tools, no namespace means all of them.
+                if let Some(namespace) = requested_namespace {
+                    collector::validate_namespace(namespace)?;
+                }
+                let source = optional_string(arguments, "source")?;
+                let unhealthy_only =
+                    arguments.get("unhealthy_only").and_then(Value::as_bool).unwrap_or(false);
+                let output =
+                    crate::delivery::tool_output(source, requested_namespace, unhealthy_only)
+                        .await?;
+                tool_text(&output)
             }
 
             "verify_rollout" => {

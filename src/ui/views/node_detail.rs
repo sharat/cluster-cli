@@ -17,7 +17,8 @@ pub fn render(f: &mut Frame, area: Rect, app: &AppState) {
     let node = match app.current_node() {
         Some(n) => n,
         None => {
-            let msg = Paragraph::new("No node selected").style(Style::default().fg(Color::Red));
+            let msg = Paragraph::new("No node selected")
+                .style(Style::default().fg(theme::active().critical));
             f.render_widget(msg, popup_area);
             return;
         }
@@ -27,7 +28,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &AppState) {
         .title(" Node Details ")
         .title_bottom(" [?] Help  [j/k] Scroll  [Esc/q] Back ")
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_style(theme::focused_border_style());
     let inner = block.inner(popup_area);
     f.render_widget(block, popup_area);
 
@@ -75,12 +76,12 @@ fn centered_rect(area: Rect, width_pct: u16, height_pct: u16) -> Rect {
 fn render_resources(f: &mut Frame, area: Rect, node: &crate::data::models::NodeMetric) {
     let rows = vec![
         Row::new(vec![
-            Cell::from("CPU Usage").style(Style::default().fg(Color::Cyan)),
+            Cell::from("CPU Usage").style(Style::default().fg(theme::active().accent)),
             Cell::from(format!("{}m / {}m", node.cpu_millicores, node.cpu_capacity * 1000)),
             Cell::from(usage_meter(node.cpu_pct)),
         ]),
         Row::new(vec![
-            Cell::from("Memory Usage").style(Style::default().fg(Color::Cyan)),
+            Cell::from("Memory Usage").style(Style::default().fg(theme::active().accent)),
             Cell::from(format!("{}Mi / {}Mi", node.memory_mb, node.memory_total_mb)),
             Cell::from(usage_meter(node.memory_pct)),
         ]),
@@ -100,7 +101,7 @@ fn render_resources(f: &mut Frame, area: Rect, node: &crate::data::models::NodeM
             Cell::from(""),
         ]),
         Row::new(vec![
-            Cell::from("Status").style(Style::default().fg(Color::Cyan)),
+            Cell::from("Status").style(Style::default().fg(theme::active().accent)),
             Cell::from(format!("{:?}", node.status)),
             Cell::from(""),
         ]),
@@ -141,31 +142,31 @@ fn render_info(f: &mut Frame, area: Rect, node: &crate::data::models::NodeMetric
             condition_row("PIDPressure", node.conditions.pid_pressure, false),
             condition_row("NetworkUnavailable", node.conditions.network_unavailable, false),
             Row::new(vec![Cell::from("Scheduling"), Cell::from(scheduling_line(node))])
-                .style(Style::default().fg(Color::Cyan)),
+                .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![
                 Cell::from("Kernel Version"),
                 Cell::from(node_info.kernel_version.clone()),
             ])
-            .style(Style::default().fg(Color::Cyan)),
+            .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![Cell::from("OS Image"), Cell::from(node_info.os_image.clone())])
-                .style(Style::default().fg(Color::Cyan)),
+                .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![
                 Cell::from("Container Runtime"),
                 Cell::from(node_info.container_runtime.clone()),
             ])
-            .style(Style::default().fg(Color::Cyan)),
+            .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![
                 Cell::from("Kubelet Version"),
                 Cell::from(node_info.kubelet_version.clone()),
             ])
-            .style(Style::default().fg(Color::Cyan)),
+            .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![Cell::from("Architecture"), Cell::from(node_info.architecture.clone())])
-                .style(Style::default().fg(Color::Cyan)),
+                .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![
                 Cell::from("Operating System"),
                 Cell::from(node_info.operating_system.clone()),
             ])
-            .style(Style::default().fg(Color::Cyan)),
+            .style(Style::default().fg(theme::active().accent)),
         ];
 
         let table = Table::new(rows, [Constraint::Length(20), Constraint::Fill(1)]).header(
@@ -182,9 +183,9 @@ fn render_info(f: &mut Frame, area: Rect, node: &crate::data::models::NodeMetric
             condition_row("PIDPressure", node.conditions.pid_pressure, false),
             condition_row("NetworkUnavailable", node.conditions.network_unavailable, false),
             Row::new(vec![Cell::from("Scheduling"), Cell::from(scheduling_line(node))])
-                .style(Style::default().fg(Color::Cyan)),
+                .style(Style::default().fg(theme::active().accent)),
             Row::new(vec![Cell::from("Node Info"), Cell::from("Not available")])
-                .style(Style::default().fg(Color::Yellow)),
+                .style(Style::default().fg(theme::active().warning)),
         ];
 
         let table = Table::new(rows, [Constraint::Length(20), Constraint::Fill(1)]).header(
@@ -202,15 +203,15 @@ fn condition_row(
     healthy_when_true: bool,
 ) -> Row<'static> {
     Row::new(vec![Cell::from(label), Cell::from(condition_line(status, healthy_when_true))])
-        .style(Style::default().fg(Color::Cyan))
+        .style(Style::default().fg(theme::active().accent))
 }
 
 fn condition_line(status: ConditionStatus, healthy_when_true: bool) -> Line<'static> {
     let (icon, color) = match status {
-        ConditionStatus::True if healthy_when_true => ("Healthy", Color::Green),
-        ConditionStatus::False if !healthy_when_true => ("Healthy", Color::Green),
-        ConditionStatus::Unknown => ("Unknown", Color::Yellow),
-        ConditionStatus::True => ("Active", Color::Red),
+        ConditionStatus::True if healthy_when_true => ("Healthy", theme::active().healthy),
+        ConditionStatus::False if !healthy_when_true => ("Healthy", theme::active().healthy),
+        ConditionStatus::Unknown => ("Unknown", theme::active().warning),
+        ConditionStatus::True => ("Active", theme::active().critical),
         ConditionStatus::False => ("Inactive", Color::Reset),
     };
 
@@ -223,9 +224,9 @@ fn condition_line(status: ConditionStatus, healthy_when_true: bool) -> Line<'sta
 
 fn scheduling_line(node: &NodeMetric) -> Line<'static> {
     let (label, color) = if node.cordoned || node.draining {
-        ("Cordoned", Color::Yellow)
+        ("Cordoned", theme::active().warning)
     } else {
-        ("Schedulable", Color::Green)
+        ("Schedulable", theme::active().healthy)
     };
 
     Line::from(vec![

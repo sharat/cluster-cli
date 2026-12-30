@@ -188,3 +188,26 @@ async fn unknown_methods_are_method_not_found() {
     assert!(responses[0].get("result").is_none());
     assert_eq!(responses[1], json!({"jsonrpc": "2.0", "id": null, "result": {}}));
 }
+
+#[tokio::test]
+async fn list_deliveries_rejects_bad_arguments_before_dispatch() {
+    let server = ClusterMcpServer::new(Config::default());
+    for (arguments, expected) in [
+        (json!({"namespace": "--all-namespaces"}), "namespace"),
+        (json!({"namespace": 7}), "namespace must be a string"),
+        (json!({"source": "helmfile"}), "source must be argo, flux or helm"),
+        (json!({"source": ["helm"]}), "source must be a string"),
+    ] {
+        let error = server.handle_call_tool("list_deliveries", &arguments).await.unwrap_err();
+        assert!(error.to_string().contains(expected), "{arguments}: {error}");
+    }
+}
+
+#[test]
+fn list_deliveries_is_advertised() {
+    let tools = ClusterMcpServer::new(Config::default()).handle_list_tools();
+    let names: Vec<&str> =
+        tools["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+    assert!(names.contains(&"list_deliveries"), "{names:?}");
+    assert!(names.contains(&"verify_rollout"), "{names:?}");
+}

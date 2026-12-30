@@ -194,6 +194,18 @@ The app fetches Kubernetes events for the active namespace and uses them to:
 - Infer probe failures in pod detail
 - Attach recent events to workload summaries
 
+## Delivery Features
+
+Available in the TUI (`D` from the dashboard), through `cluster delivery` and the `list_deliveries` MCP tool.
+
+- TUI view: GitOps and Helm tabs sorted by severity, drill-down to unhealthy resources and their pods with diagnosis, all-namespaces or current-namespace scope (`a`), refreshed on the refresh interval while open
+
+- Argo CD Applications: sync and health status, revision, source, last operation, and the resources that are out of sync or unhealthy
+- Flux Kustomizations, HelmReleases and Git, OCI and Helm repositories: Ready condition, applied and attempted revisions, suspension
+- Helm releases: latest status and revision, stored revision count, chart and app version from workload labels, failed and stuck pending releases
+- Severity per item, and `not_installed` or `forbidden` per source instead of errors
+- Helm Secret data is never read; the kubectl whitelist rejects output formats that would include it
+
 ## Pod Features
 
 ### Pod table
@@ -358,13 +370,22 @@ The interface uses consistent color cues for:
 - Warning events
 - Focused and selected panels
 
-Colors are the terminal's named colors, and body text uses its default foreground, so light and dark themes both stay readable.
+With the default `terminal` theme, colors are the terminal's named colors, and body text uses its default foreground, so light and dark terminal themes both stay readable.
+
+### Themes
+
+- Built-in themes: `terminal` (default), `dracula`, `nord`, `catppuccin-mocha`, `catppuccin-latte`, `tokyo-night`, `gruvbox-dark`, `gruvbox-light`, `solarized-dark`, `solarized-light`, `one-dark`, `rose-pine`, `rose-pine-dawn` (credits in `THEMES.md`)
+- Themes other than `terminal` paint their own background and are tested against WCAG contrast minimums
+- `theme` in the config file or `--theme` selects one; `auto` picks `theme_dark` or `theme_light` from the terminal background (OSC 11, then `COLORFGBG`, then dark)
+- `C` opens a picker with live preview from any view; `Enter` applies for the session, `Esc` reverts
+- Custom themes are TOML files in the config directory's `themes` folder
+- `cluster theme list` and `cluster theme import <file>` (Ghostty theme files and XML `.itermcolors`)
 
 ### Accessibility
 
 - Every status also has a text marker: `!!` critical, `!` warning, `~` elevated, `✓` healthy
-- The focused panel title starts with `▶`; the selected row has `>` and reverse video
-- `--no-color` or `NO_COLOR` draws the interface without colors
+- The focused panel title starts with `▶`; the selected row has `>` and a filled highlight (reverse video in the `terminal` theme)
+- `--no-color` or `NO_COLOR` draws the interface without colors, overriding any theme
 - `?` opens a help screen with every key and marker, from any view
 - Screen-reader users can use the headless commands (`cluster status`, `pods`, `nodes`, `incidents`), which print plain text
 
@@ -381,6 +402,7 @@ Colors are the terminal's named colors, and body text uses its default foregroun
 - `Enter` drills into the selected pod or node, or opens the best matching incident target
 - `w` toggles the workload popup
 - `?` opens the help screen from any view (`j`/`k` scroll, `?`/`Esc`/`q` close)
+- `D` opens the delivery view (`Tab` switches GitOps/Helm, `Enter` drills in, `a` changes scope, `Esc` returns)
 - `u` opens the right-sizing view (requests vs. peak usage per workload, with suggested requests; `j`/`k` scroll, `r` refreshes, `Esc` returns)
 - `s` cycles pod sort modes
 - `E` opens CSV export
@@ -442,6 +464,7 @@ The current implementation collects:
 - ReplicaSets and ControllerRevisions (for `cluster verify`)
 - APIServices, PersistentVolumes, and Namespaces (for cluster-wide checks)
 - Custom resources listed in `crd_checks`
+- For `cluster delivery`: Argo CD Applications, Flux resources, Helm storage Secrets and ConfigMaps (names and labels only), and Deployments, StatefulSets and DaemonSets
 
 It also derives additional signals from pod and node payloads, such as:
 
