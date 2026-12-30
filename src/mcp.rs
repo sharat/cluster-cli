@@ -12,6 +12,8 @@ use crate::data::diagnosis::diagnose_pod;
 use crate::data::health::calculate_health;
 use crate::data::incidents::build_incident_buckets;
 use crate::data::models::{ClusterSignals, ClusterSnapshot};
+use crate::data::prometheus::Overrides;
+use crate::data::usage;
 use crate::data::verify::{self, FailOn, VerifyOptions, WorkloadRef};
 use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
@@ -325,6 +327,18 @@ impl ClusterMcpServer {
                         "properties": {}
                     }
                 },
+                {
+                    "name": "get_rightsizing",
+                    "description": "Compare each workload's CPU and memory requests with its usage and suggest requests. Uses a usage percentile from Prometheus when the user configured one, otherwise a single kubectl top sample; usage_source says which.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "namespace": {"type": "string", "description": "Kubernetes namespace"},
+                            "window": {"type": "string", "description": "Prometheus lookback such as 12h or 7d (default: configured window, then 7d)"},
+                            "percentile": {"type": "number", "description": "Prometheus usage percentile, above 0 and at most 1 (default: 0.95)"}
+                        }
+                    }
+                },
                 log_insights::mcp_tool(),
                 {
                     "name": "get_costs",
@@ -523,6 +537,26 @@ impl ClusterMcpServer {
                 });
 
                 tool_text(&result)
+            }
+
+            "get_rightsizing" => {
+                let namespace = namespace()?;
+                let percentile = arguments
+                    .get("percentile")
+                    .map(|v| {
+                        v.as_f64().ok_or_else(|| anyhow::anyhow!("percentile must be a number"))
+                    })
+                    .transpose()?;
+                // No URL argument: a client must not be able to redirect the
+                // configured token.
+                let overrides = Overrides {
+                    url: None,
+                    window: optional_string(arguments, "window")?,
+                    percentile,
+                };
+                let result =
+                    usage::rightsizing(namespace, &self.config.prometheus, overrides).await?;
+                tool_text(&JsonOutput::new(result.report()))
             }
 
             "get_costs" => {

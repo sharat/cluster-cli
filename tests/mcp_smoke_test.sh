@@ -67,7 +67,7 @@ TOOL_COUNT=$(echo "$LINE2" | jq -r '.result.tools | length')
 echo "✓ Tools list response valid: $TOOL_COUNT tools"
 
 # Verify expected tools exist
-EXPECTED_TOOLS=(get_cluster_health list_incidents list_pods describe_pod explain_pod get_logs list_nodes list_contexts verify_rollout list_deliveries log_patterns get_costs)
+EXPECTED_TOOLS=(get_cluster_health list_incidents list_pods describe_pod explain_pod get_logs list_nodes list_contexts verify_rollout list_deliveries log_patterns get_costs get_rightsizing)
 for tool in "${EXPECTED_TOOLS[@]}"; do
     if ! echo "$LINE2" | jq -e ".result.tools[] | select(.name == \"$tool\")" > /dev/null 2>&1; then
         echo "Error: Expected tool '$tool' not found"

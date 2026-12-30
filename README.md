@@ -24,7 +24,7 @@ For the current detailed feature inventory, see [features.md](features.md).
 - **Pod Insights**: Track pod status, resource consumption, restarts, and age
 - **Workload Popup**: Inspect controllers, batch workloads, autoscaling, disruption budgets, networking, and storage with `w`
 - **Pod History**: Visual CPU and memory sparklines in pod detail view
-- **Right-sizing**: Compare each workload's CPU and memory requests with its actual usage, flag over- and under-provisioned workloads, and suggest requests (`u` from the dashboard)
+- **Right-sizing**: Compare each workload's CPU and memory requests with its actual usage, flag over- and under-provisioned workloads, and suggest requests (`u` from the dashboard, or `cluster rightsizing` headlessly, optionally over a Prometheus window)
 - **Cost Estimates**: `cluster cost` prices requests, usage and right-sizing savings, finds idle resources, and charges cost back by namespace or label, using your prices, OpenCost, or clearly labelled example defaults
 - **Memory Usage Bars**: Horizontal bar graphs with percentage and absolute values
 - **Incident Queue**: Monitor ranked warning and failure signals built from nodes, pods, events, and cluster-wide checks
@@ -199,6 +199,10 @@ cluster logs <pod-name> -c <container> --follow
 # Summarize logs as patterns, across a workload, and flag what is new
 cluster logs <pod-name> --patterns
 cluster logs --workload deploy/<name> --since-deploy --json
+
+# Requests vs. usage, with suggested requests
+cluster rightsizing --json
+cluster rightsizing --prometheus-url http://127.0.0.1:9090 --window 7d  # p95 from Prometheus
 ```
 
 ### Deploy Verification (CI/CD gate)
@@ -234,6 +238,7 @@ The server exposes read-only tools over stdio:
 - **get_costs** - Estimated cost, savings, chargeback and idle resources
 - **list_nodes** - Node metrics and conditions
 - **list_contexts** - Available kubectl contexts
+- **get_rightsizing** - Requests vs. usage per workload, with suggested requests
 - **verify_rollout** - Whether a rollout is healthy (waits at most 120s, then settles for at most 30s)
 
 #### Cursor Configuration
@@ -473,6 +478,7 @@ Press `u` on the dashboard to compare what each workload requests with what it u
 - Suggested per-pod requests are current usage plus 30% headroom, and the summary shows the CPU and memory that following them would free
 - A suggestion never exceeds the container limits; one capped at the limit is marked `*`, since usage pinned at a limit means the limit needs raising too
 - Needs metrics-server in the cluster; without it the view explains that usage is unavailable
+- `cluster rightsizing` and the MCP tool can instead use p95 over a window from [Prometheus](docs/configuration.md#prometheus), falling back to `kubectl top` with the reason
 
 ### Pod Diagnosis
 

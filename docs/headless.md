@@ -676,6 +676,64 @@ spec:
 
 For regular use, bake `kubectl` and `cluster` into your own image instead of downloading them on every sync.
 
+### cluster rightsizing
+
+Compare each workload's CPU and memory requests with its usage and suggest requests.
+
+```bash
+cluster rightsizing [--json] [-n NAMESPACE] [--window 7d] [--percentile 0.95] [--prometheus-url URL]
+```
+
+With [Prometheus configured](configuration.md#prometheus), usage is the chosen percentile over the window. A pod's figure is the sum of its containers' percentiles, and a Deployment or DaemonSet pod also counts the highest figure among replaced pods of the same workload in that window (matched by pod name), so a fresh rollout does not erase history.
+
+Without it, or when it cannot be used, usage is **one current `kubectl top` sample** (a headless run has no session to take a peak over), and `fallback_reason` says why.
+
+```json
+{
+  "version": "1.0.0",
+  "data": {
+    "namespace": "production",
+    "usage_source": {
+      "kind": "prometheus",
+      "window": "7d",
+      "percentile": 0.95,
+      "fallback_reason": null
+    },
+    "summary": {
+      "requests": {"cpu_millicores": 1000, "memory_mb": 1024},
+      "usage": {"cpu_millicores": 120, "memory_mb": 640},
+      "reclaimable": {"cpu_millicores": 840, "memory_mb": 0},
+      "workloads_flagged": 1
+    },
+    "workloads": [
+      {
+        "kind": "Deployment",
+        "name": "api",
+        "namespace": "production",
+        "pods": 2,
+        "measured_pods": 2,
+        "verdict": "over_provisioned",
+        "requests": {"cpu_millicores": 1000, "memory_mb": 1024},
+        "usage": {"cpu_millicores": 120, "memory_mb": 640},
+        "max_usage": {"cpu_millicores": 310, "memory_mb": 700},
+        "suggestion": {"cpu_millicores": 80, "memory_mb": null},
+        "at_limit": {"cpu": false, "memory": false}
+      }
+    ],
+    "notes": []
+  }
+}
+```
+
+- `kind` is `prometheus` or `kubectl_top`; `window` and `percentile` are null for `kubectl_top`.
+- `requests`, `usage` and `max_usage` are totals over the measured pods; `suggestion` is per pod, and null where the request can stay.
+- `usage` is null when nothing was measured. `max_usage` is also null for `kubectl_top`. Verdicts and suggestions use `usage`, not `max_usage`: check the maximum before lowering a memory request on a spiky workload.
+- `verdict` is `under_provisioned`, `over_provisioned`, `no_requests`, `no_metrics` or `ok`.
+- `at_limit` marks a suggestion capped at the pods' limit: raise the limit too.
+- `notes` carries warnings, such as partial data from a federated backend or a metrics-server error.
+
+`--context` is honored by this command.
+
 ### cluster cost
 
 Estimate what requests cost per month, what usage accounts for, what right-sizing could reclaim, and which resources sit idle. These are estimates from a price model or OpenCost, not your bill.
@@ -809,7 +867,7 @@ cluster pods --json --context dev-cluster -n development
 
 The namespace comes from `-n`/`--namespace`, then the config file `namespace`, then `"default"`. Unlike the TUI, these commands do not read the namespace from the kubectl context ([`cluster verify`](#cluster-verify) does).
 
-**Note**: `--context` is passed to kubectl by `cluster logs`, `cluster cost`, and `cluster verify`. `status`, `incidents`, `pods`, and `nodes` accept it but always use the current kubectl context. Set your kubectl context before running them:
+**Note**: `--context` is passed to kubectl by `cluster logs`, `cluster rightsizing`, `cluster cost`, and `cluster verify`. `status`, `incidents`, `pods`, and `nodes` accept it but always use the current kubectl context. Set your kubectl context before running them:
 
 ```bash
 kubectl config use-context <context-name>

@@ -1045,6 +1045,7 @@ dependencies = [
  "dirs 7.0.0",
  "futures",
  "jiff",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",

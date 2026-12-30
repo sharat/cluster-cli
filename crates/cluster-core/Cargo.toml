@@ -16,6 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 jiff = { workspace = true, features = ["serde"] }
 anyhow.workspace = true
+# GET-only Prometheus client; same version and TLS stack as the root package.
+reqwest = "0.13"
 clap.workspace = true
 dirs.workspace = true
 toml.workspace = true

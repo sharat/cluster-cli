@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::data::cost::CostConfig;
+use crate::data::prometheus::PrometheusConfig;
 
 #[derive(Args, Debug, Default, Clone)]
 pub struct ConfigOverrides {
@@ -67,6 +68,9 @@ pub struct Config {
     /// incident queue, e.g. `certificates.cert-manager.io`.
     #[serde(default)]
     pub crd_checks: Vec<String>,
+    /// Optional Prometheus backend for right-sizing (`[prometheus]`).
+    #[serde(default)]
+    pub prometheus: PrometheusConfig,
     /// Price model and OpenCost settings for `cluster cost`.
     #[serde(default)]
     pub cost: Option<CostConfig>,
@@ -110,6 +114,7 @@ impl Default for Config {
             node_pool_filter: None,
             watch: default_watch(),
             crd_checks: Vec::new(),
+            prometheus: PrometheusConfig::default(),
             cost: None,
             logs: Default::default(),
             theme: default_theme(),

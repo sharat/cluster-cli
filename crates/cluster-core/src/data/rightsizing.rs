@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use crate::data::models::{PodInfo, PodOwner};
+use crate::data::usage::UsageSource;
 
 /// Usage below this percentage of the request counts as over-provisioned.
 pub const OVERPROVISIONED_PCT: u64 = 30;
@@ -145,6 +146,23 @@ pub fn analyze(
             .then_with(|| a.owner.cmp(&b.owner))
     });
     workloads
+}
+
+/// Workloads sized from a named usage source.
+#[derive(Debug, Clone)]
+pub struct SizingAnalysis {
+    pub source: UsageSource,
+    pub workloads: Vec<WorkloadSizing>,
+}
+
+/// [`analyze`], keeping track of where `usage` comes from. The verdict and
+/// suggestion rules are the same for every source.
+pub fn analyze_with(
+    pods: &[PodInfo],
+    usage: impl Fn(&PodInfo) -> Option<(u64, u64)>,
+    source: UsageSource,
+) -> SizingAnalysis {
+    SizingAnalysis { source, workloads: analyze(pods, usage) }
 }
 
 pub fn summarize(workloads: &[WorkloadSizing]) -> SizingSummary {
