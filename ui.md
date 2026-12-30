@@ -270,7 +270,7 @@ Press `u` from the dashboard to compare what each workload requests with what it
 ```
 
 - **Grouping**: Running pods are grouped by their controlling workload (Deployment, StatefulSet, DaemonSet, Job). A ReplicaSet is resolved to its Deployment. A pod without an owner is listed on its own.
-- **Usage** is each pod's peak seen this session (from `kubectl top`), so one quiet sample doesn't make a busy workload look idle.
+- **Usage** is each pod's peak seen this session (from `kubectl top`), so one quiet sample doesn't make a busy workload look idle. The view does not query Prometheus; for a percentile over days, use [`cluster rightsizing`](headless.md#cluster-rightsizing) with [Prometheus configured](configuration.md#prometheus).
 - **Measured pods only**: Pods missing from `kubectl top` (for example, crash-looping ones) are left out of the comparison instead of counted as idle. The Pods column shows `measured/total` when some pods weren't measured.
 - **Verdicts**, most urgent first:
   - **under**: using more than it requests

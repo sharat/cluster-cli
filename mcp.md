@@ -316,6 +316,21 @@ List available kubectl contexts and show the current context.
 - "Which context am I using?"
 - "List all clusters"
 
+### get_rightsizing
+
+Compare each workload's CPU and memory requests with its usage and suggest requests.
+
+**Parameters**:
+- `namespace` (string, optional): Kubernetes namespace
+- `window` (string, optional): Prometheus lookback such as `12h` or `7d` (default: `[prometheus].window`, then `7d`)
+- `percentile` (number, optional): Above 0 and at most 1 (default: `[prometheus].percentile`, then 0.95)
+
+**Returns**: the same JSON as [`cluster rightsizing --json`](headless.md#cluster-rightsizing). `usage_source.kind` says whether the figures are from Prometheus or a single `kubectl top` sample. The Prometheus URL comes only from `CLUSTER_PROMETHEUS_URL` or the [config file](configuration.md#prometheus), never from the tool call.
+
+**Example prompts**:
+- "Which workloads in production are over-provisioned?"
+- "Suggest requests based on the last 14 days"
+
 ### get_costs
 
 Estimate monthly allocated, used and reclaimable cost by workload, with chargeback and optionally idle resources.
@@ -562,7 +577,11 @@ The MCP server inherits kubectl's authentication:
 
 ### Network Access
 
-The MCP server uses kubectl to reach the Kubernetes API. If [OpenCost is configured](configuration.md#opencost), `get_costs` also sends read-only allocation requests to that endpoint without Kubernetes credentials.
+The MCP server:
+- Uses kubectl to reach the Kubernetes API
+- Queries your [Prometheus](configuration.md#prometheus) when you configure one (`get_rightsizing` only); the queries contain the namespace name
+- Sends read-only allocation requests, without Kubernetes credentials, to [OpenCost](configuration.md#opencost) when you configure it (`get_costs` only)
+- Makes no other network requests and does NOT require internet access (except for kubectl → API communication)
 
 ### RBAC Requirements
 
