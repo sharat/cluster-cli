@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use crate::config::ConfigOverrides;
 use crate::data::verify::{FailOn, WorkloadRef, parse_duration};
+use crate::log_insights::PatternArgs;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -105,7 +106,8 @@ pub enum Commands {
     /// Stream logs from a pod
     Logs {
         /// Pod name
-        pod: String,
+        #[arg(required_unless_present = "workload", conflicts_with = "workload")]
+        pod: Option<String>,
 
         /// Container name (if pod has multiple containers)
         #[arg(short, long)]
@@ -124,11 +126,32 @@ pub enum Commands {
         timestamps: bool,
 
         #[command(flatten)]
+        patterns: PatternArgs,
+
+        #[command(flatten)]
         kubectl_opts: KubectlOptions,
     },
 
     /// Start an MCP server over stdio
     Mcp,
+
+    /// Show Argo CD, Flux and Helm delivery state (all namespaces unless -n is given)
+    Delivery {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+
+        /// Include messages and unhealthy resources in the text output
+        #[arg(long)]
+        verbose: bool,
+
+        /// Only query one source
+        #[arg(long, value_enum)]
+        source: Option<crate::delivery::Source>,
+
+        #[command(flatten)]
+        kubectl_opts: KubectlOptions,
+    },
 
     /// Verify that a rollout is healthy, for CI/CD pipelines
     #[command(after_help = "Exit codes:\n  \
@@ -163,6 +186,32 @@ pub enum Commands {
 
     /// Estimate costs: priced right-sizing, idle resources and chargeback
     Cost(crate::cost_cmd::CostArgs),
+
+    /// List and import color themes
+    Theme {
+        #[command(subcommand)]
+        action: ThemeCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ThemeCommand {
+    /// List built-in and custom themes
+    List,
+
+    /// Convert a Ghostty theme or iTerm2 .itermcolors file into a custom theme
+    Import {
+        /// Theme file to convert
+        file: std::path::PathBuf,
+
+        /// Name for the new theme (defaults to the file name)
+        #[arg(long)]
+        name: Option<String>,
+
+        /// Replace an existing custom theme with the same name
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Parser, Clone, Default)]

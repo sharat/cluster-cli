@@ -25,11 +25,20 @@ pub fn handle_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
         handle_help_key(app, key);
         return None;
     }
+    if app.overlay == Overlay::ThemePicker {
+        handle_theme_key(app, key);
+        return None;
+    }
     // `?` opens help from any view, unless the key is typed into an input.
     let typing = app.overlay != Overlay::None || app.log_input_mode != LogInputMode::None;
     if key.code == KeyCode::Char('?') && !typing {
         app.overlay = Overlay::Help;
         app.help_scroll = 0;
+        return None;
+    }
+    if key.code == KeyCode::Char('C') && !typing {
+        app.overlay = Overlay::ThemePicker;
+        app.themes.cursor = app.themes.selected;
         return None;
     }
     let view = app.view.clone();
@@ -39,6 +48,7 @@ pub fn handle_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
         AppView::NodeDetail { .. } => handle_node_detail_key(app, key),
         AppView::Timeline => handle_timeline_key(app, key),
         AppView::RightSizing => handle_rightsizing_key(app, key),
+        AppView::Delivery => handle_delivery_key(app, key),
     }
 }
 
@@ -49,6 +59,24 @@ fn handle_help_key(app: &mut AppState, key: KeyEvent) {
             app.help_scroll = (app.help_scroll + 1).min(app.help_scroll_max.get());
         }
         KeyCode::Char('k') | KeyCode::Up => app.help_scroll = app.help_scroll.saturating_sub(1),
+        _ => {}
+    }
+}
+
+/// Moving previews a theme; Enter keeps it for this session.
+fn handle_theme_key(app: &mut AppState, key: KeyEvent) {
+    match key.code {
+        KeyCode::Enter => {
+            app.themes.selected = app.themes.cursor;
+            app.overlay = Overlay::None;
+        }
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('C') => app.overlay = Overlay::None,
+        KeyCode::Char('j') | KeyCode::Down => {
+            app.themes.cursor = (app.themes.cursor + 1).min(app.themes.catalog.len() - 1);
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            app.themes.cursor = app.themes.cursor.saturating_sub(1);
+        }
         _ => {}
     }
 }
@@ -237,8 +265,8 @@ fn handle_dashboard_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand>
             return None;
         }
 
-        // Help is handled in handle_key before views see the key.
-        Overlay::None | Overlay::Help => {} // fall through to default key handling
+        // Help and the theme picker are handled in handle_key before views see the key.
+        Overlay::None | Overlay::Help | Overlay::ThemePicker => {} // fall through to default key handling
     }
 
     match key.code {
@@ -305,6 +333,11 @@ fn handle_dashboard_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand>
         }
         KeyCode::Char('u') => {
             app.enter_rightsizing_view();
+        }
+        KeyCode::Char('D') => {
+            app.view = AppView::Delivery;
+            app.delivery.open = None;
+            return watch_delivery(app);
         }
         KeyCode::Esc => {
             if app.incident_focus.is_some() {
@@ -571,7 +604,8 @@ fn handle_pod_detail_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand
 
     match key.code {
         KeyCode::Esc | KeyCode::Char('q') => {
-            app.view = AppView::Dashboard;
+            app.view =
+                if app.delivery.return_from_pod { AppView::Delivery } else { AppView::Dashboard };
             return Some(AppCommand::Fetch(FetchCommand::StopLogStream));
         }
         KeyCode::Tab => {
@@ -676,6 +710,64 @@ fn handle_rightsizing_key(app: &mut AppState, key: KeyEvent) -> Option<AppComman
             app.is_loading = true;
             return Some(AppCommand::Fetch(FetchCommand::RefreshAll {
                 namespace: app.config.namespace.clone(),
+            }));
+        }
+        _ => {}
+    }
+    None
+}
+
+/// Ask the fetcher for delivery state in the view's current scope.
+fn watch_delivery(app: &mut AppState) -> Option<AppCommand> {
+    let namespace = app.delivery.scope(&app.config.namespace);
+    app.delivery.request(&namespace);
+    Some(AppCommand::Fetch(FetchCommand::WatchDelivery { namespace }))
+}
+
+fn handle_delivery_key(app: &mut AppState, key: KeyEvent) -> Option<AppCommand> {
+    match key.code {
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            return Some(AppCommand::Quit);
+        }
+        KeyCode::Esc | KeyCode::Char('q') => {
+            if app.delivery.open.take().is_none() {
+                app.view = AppView::Dashboard;
+                return Some(AppCommand::Fetch(FetchCommand::StopDelivery));
+            }
+        }
+        KeyCode::Char('r') => return watch_delivery(app),
+        KeyCode::Char('a') if app.delivery.open.is_none() => {
+            app.delivery.all_namespaces = !app.delivery.all_namespaces;
+            return watch_delivery(app);
+        }
+        KeyCode::Tab if app.delivery.open.is_none() => app.delivery.switch_tab(),
+        KeyCode::Char('j') | KeyCode::Down => {
+            let pods = app.delivery_pods().len();
+            app.delivery.down(pods);
+        }
+        KeyCode::Char('k') | KeyCode::Up => {
+            let pods = app.delivery_pods().len();
+            app.delivery.up(pods);
+        }
+        KeyCode::PageDown => app.delivery.page_down(),
+        KeyCode::PageUp => app.delivery.page_up(),
+        KeyCode::Enter => {
+            if app.delivery.open.is_none() {
+                app.delivery.open_selected();
+                return None;
+            }
+            let pods = app.delivery_pods();
+            let pod = pods.get(app.delivery.pod_cursor.min(pods.len().saturating_sub(1)))?;
+            let (name, namespace) = (pod.name.clone(), pod.namespace.clone());
+            app.enter_pod_detail(name.clone());
+            app.delivery.return_from_pod = true;
+            let stream_id = app.begin_log_stream();
+            return Some(AppCommand::Fetch(FetchCommand::StartLogStream {
+                stream_id,
+                pod: name,
+                namespace,
+                container: app.log_container.clone(),
+                previous: false,
             }));
         }
         _ => {}
@@ -788,6 +880,9 @@ pub fn handle_data_event(app: &mut AppState, event: DataEvent) {
             }
             app.is_loading = false;
         }
+        DataEvent::Delivery { namespace, snapshot } => {
+            app.delivery.receive(&namespace, *snapshot);
+        }
         DataEvent::ConnectionState(issue) => {
             app.connection_issue = issue;
             if app.connection_issue.is_some() {
@@ -848,6 +943,40 @@ mod tests {
 
     fn press(app: &mut AppState, code: KeyCode) -> Option<AppCommand> {
         handle_key(app, KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    #[test]
+    fn theme_picker_previews_applies_and_reverts() {
+        let mut app = AppState::new(Config::default());
+        app.view = AppView::Timeline;
+
+        press(&mut app, KeyCode::Char('C'));
+        assert_eq!(app.overlay, Overlay::ThemePicker);
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.themes.shown(true), app.themes.catalog[1].theme, "preview follows");
+        assert_eq!(app.themes.selected, 0, "nothing applied yet");
+
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.overlay, Overlay::None);
+        assert_eq!(app.themes.shown(false), app.themes.catalog[0].theme, "reverted");
+        assert_eq!(app.view, AppView::Timeline, "Esc closes the picker, not the view");
+
+        press(&mut app, KeyCode::Char('C'));
+        assert_eq!(app.themes.cursor, 0, "opens on the applied theme");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!((app.overlay.clone(), app.themes.selected), (Overlay::None, 1));
+    }
+
+    #[test]
+    fn theme_key_is_text_inside_inputs() {
+        let mut app = AppState::new(Config::default());
+        app.overlay = Overlay::NamespaceInput;
+        press(&mut app, KeyCode::Char('C'));
+        assert_eq!(app.overlay, Overlay::NamespaceInput);
+        assert_eq!(app.ns_input, "C");
     }
 
     #[test]

@@ -335,6 +335,28 @@ Estimate monthly allocated, used and reclaimable cost by workload, with chargeba
 - "What could we save by right-sizing the shop namespace?"
 - "Break down cost by team label across the cluster"
 
+### log_patterns
+
+Summarize the logs of a pod, or of all pods of a workload, as patterns. Far smaller than raw logs.
+
+**Parameters** (give exactly one of `pod_name` and `workload`):
+- `pod_name` (string): Name of the pod
+- `workload` (string): `deploy/<name>`, `sts/<name>` or `ds/<name>`; reads at most 10 pods
+- `namespace` (string, optional): Kubernetes namespace
+- `container` (string, optional): Container name
+- `tail` (integer, optional): Lines read per pod (1–10,000; default: 200)
+- `new_since` (string, optional): RFC3339 time or duration ago, e.g. `15m`
+- `since_deploy` (boolean, optional): Mark patterns new since the latest rollout
+- `top` (integer, optional): Number of patterns (default: 20, maximum: 50)
+
+Names and `tail` follow the rules of `get_logs`. Because the logs are summarized rather than returned, up to 4 MiB is read per pod instead of 256 KiB; a pod over that is reported in `pods[].error` (lower `tail`).
+
+**Returns**: the same data as [`cluster logs --patterns --json`](headless.md#log-patterns), with one example per pattern cut at 200 characters.
+
+**Example prompts**:
+- "What errors is the api deployment logging?"
+- "Did any new error patterns appear since the last deploy of checkout?"
+
 ### verify_rollout
 
 Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy. It applies the same rules as [`cluster verify`](headless.md#cluster-verify) and returns the same JSON.
@@ -500,6 +522,21 @@ Then specify which server to use:
 - "@cluster-prod what's the health?"
 - "@cluster-dev list all pods"
 
+### list_deliveries
+
+List Argo CD Applications, Flux Kustomizations/HelmReleases/sources and Helm releases, each with a severity. Read-only; Helm secret data is never read.
+
+**Parameters**:
+- `source` (string, optional): `argo`, `flux` or `helm`
+- `namespace` (string, optional): defaults to all namespaces
+- `unhealthy_only` (boolean, optional, default `false`): omit healthy items (the `summary` still counts them)
+
+**Returns**: the same `version`/`data` structure as [`cluster delivery --json`](headless.md#cluster-delivery).
+
+**Example prompts**:
+- "Which Argo apps are out of sync?"
+- "Did any Helm release fail?"
+
 ## Security Considerations
 
 ### Request and response limits
@@ -564,6 +601,17 @@ rules:
   - apiGroups: ["metrics.k8s.io"]
     resources: ["nodes", "pods"]
     verbs: ["get", "list"]
+  # For list_deliveries. Grant `secrets` only if you want Helm releases:
+  # Kubernetes RBAC cannot allow listing Secrets without also allowing reading them.
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["get", "list"]
+  - apiGroups: ["kustomize.toolkit.fluxcd.io", "helm.toolkit.fluxcd.io", "source.toolkit.fluxcd.io"]
+    resources: ["kustomizations", "helmreleases", "gitrepositories", "ocirepositories", "helmrepositories"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["list"]
 ```
 
 ## Troubleshooting

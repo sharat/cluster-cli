@@ -1,3 +1,5 @@
+use crate::delivery_state::DeliveryState;
+use crate::themes::ThemeState;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -16,6 +18,7 @@ pub enum AppView {
     NodeDetail { node_name: String },
     Timeline,
     RightSizing,
+    Delivery,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +76,7 @@ impl Panel {
 /// can be shown at a time; using an enum enforces that invariant at compile time.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Overlay {
+    ThemePicker,
     #[default]
     None,
     WorkloadPopup,
@@ -148,6 +152,7 @@ pub struct AppState {
     pub sizing_scroll_max: std::cell::Cell<usize>,
     /// Draw without colors (`--no-color` or `NO_COLOR`).
     pub no_color: bool,
+    pub themes: ThemeState,
     pub help_scroll: usize,
     /// Largest useful help scroll offset, recorded while drawing.
     pub help_scroll_max: std::cell::Cell<usize>,
@@ -183,6 +188,7 @@ pub struct AppState {
     /// Highest (cpu millicores, memory MB) seen per pod this session, used for
     /// right-sizing so a single quiet sample does not understate usage.
     pub pod_peak_usage: HashMap<String, (u64, u64)>,
+    pub delivery: DeliveryState,
 }
 
 #[derive(Debug, Clone)]
@@ -226,6 +232,7 @@ impl AppState {
             sizing_scroll: 0,
             sizing_scroll_max: std::cell::Cell::new(0),
             no_color: false,
+            themes: ThemeState::default(),
             help_scroll: 0,
             help_scroll_max: std::cell::Cell::new(0),
             timeline_scroll: 0,
@@ -256,6 +263,7 @@ impl AppState {
             pod_memory_history: HashMap::new(),
             pod_cpu_history: HashMap::new(),
             pod_peak_usage: HashMap::new(),
+            delivery: DeliveryState::default(),
         }
     }
 
@@ -366,6 +374,7 @@ impl AppState {
             .and_then(|pod| pod.containers.first())
             .map(|container| container.name.clone());
         self.view = AppView::PodDetail { pod_name };
+        self.delivery.return_from_pod = false;
         self.log_buffer.clear();
         self.detail_scroll = 0;
         self.log_follow = true;

@@ -1,0 +1,10 @@
+{
+  "apiVersion": "helm.toolkit.fluxcd.io/v2beta2",
+  "kind": "HelmRelease",
+  "metadata": {"name": "old", "namespace": "apps"},
+  "spec": {"suspend": true, "chartRef": {"kind": "OCIRepository", "name": "old"}},
+  "status": {
+    "lastAppliedRevision": "1.0.0",
+    "conditions": [{"type": "Ready", "status": "False", "reason": "InstallFailed"}]
+  }
+}

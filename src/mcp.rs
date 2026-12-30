@@ -17,6 +17,7 @@ use crate::json_output::{
     JSON_SCHEMA_VERSION, JsonOutput, build_health_output, build_incidents_output,
     build_nodes_output, build_pods_output,
 };
+use crate::log_insights;
 
 /// `verify_rollout` blocks the (sequential) server while it polls, so its
 /// durations are capped far below the CLI defaults.
@@ -298,6 +299,7 @@ impl ClusterMcpServer {
                         }
                     }
                 },
+                crate::delivery::tool_definition(),
                 {
                     "name": "verify_rollout",
                     "description": "Check whether a Deployment, StatefulSet or DaemonSet rollout is healthy (read-only). Waits for the rollout to complete and watches the new pods, so the call blocks for up to timeout_seconds + settle_seconds (at most 150s). Verdict is healthy, failed, or timeout (still progressing: call again).",
@@ -323,6 +325,7 @@ impl ClusterMcpServer {
                         "properties": {}
                     }
                 },
+                log_insights::mcp_tool(),
                 {
                     "name": "get_costs",
                     "description": "Estimate monthly allocated, used and reclaimable cost by workload, with chargeback and optionally idle resources. Figures are estimates; each names its pricing source (example defaults, configured prices, or OpenCost).",
@@ -485,6 +488,20 @@ impl ClusterMcpServer {
                 tool_text(&JsonOutput::new(output))
             }
 
+            "list_deliveries" => {
+                // Unlike the other tools, no namespace means all of them.
+                if let Some(namespace) = requested_namespace {
+                    collector::validate_namespace(namespace)?;
+                }
+                let source = optional_string(arguments, "source")?;
+                let unhealthy_only =
+                    arguments.get("unhealthy_only").and_then(Value::as_bool).unwrap_or(false);
+                let output =
+                    crate::delivery::tool_output(source, requested_namespace, unhealthy_only)
+                        .await?;
+                tool_text(&output)
+            }
+
             "verify_rollout" => {
                 let report = self.verify_rollout(arguments).await?;
                 tool_text(&JsonOutput::new(report))
@@ -527,6 +544,11 @@ impl ClusterMcpServer {
                     ..CostArgs::default()
                 };
                 tool_text(&JsonOutput::new(collect_report(&self.config, &args).await?))
+            }
+
+            "log_patterns" => {
+                let report = log_insights::mcp_report(&self.config, arguments).await?;
+                tool_text(&JsonOutput::new(report))
             }
 
             _ => Err(anyhow::anyhow!("Unknown tool: {}", name)),

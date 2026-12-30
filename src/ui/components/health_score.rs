@@ -1,7 +1,7 @@
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -37,7 +37,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &AppState) {
                     format::cpu(resources.cpu_request_millicores),
                     format::cpu(resources.cpu_limit_millicores),
                 ),
-                Style::default().fg(Color::Cyan),
+                Style::default().fg(theme::active().accent),
             ),
             Span::styled(
                 format!(

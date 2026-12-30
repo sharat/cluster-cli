@@ -12,6 +12,7 @@ async fn namespaced_tools_reject_invalid_namespace_before_dispatch() {
         "get_logs",
         "list_nodes",
         "get_costs",
+        "log_patterns",
     ] {
         for namespace in [json!("*"), json!("-option"), json!("a b"), json!(null), json!(17)] {
             let args = json!({"namespace": namespace, "pod_name": "valid-pod"});
@@ -201,4 +202,45 @@ async fn get_costs_rejects_invalid_grouping_before_dispatch() {
             "{error}"
         );
     }
+}
+
+#[tokio::test]
+async fn log_patterns_applies_the_get_logs_bounds_before_dispatch() {
+    let server = ClusterMcpServer::new(Config::default());
+    for (args, message) in [
+        (json!({"pod_name": "-flag"}), "pod_name must be"),
+        (json!({"pod_name": "deployment/name"}), "pod_name must be"),
+        (json!({"pod_name": "valid-pod", "container": "-flag"}), "container must be"),
+        (json!({"workload": "deploy/api", "container": "a.b"}), "container must be"),
+        (json!({"workload": "deploy/--all"}), "invalid workload name"),
+        (json!({"pod_name": "valid-pod", "tail": 0}), "tail must be an integer"),
+        (json!({"workload": "deploy/api", "tail": 10001}), "tail must be an integer"),
+        (json!({"pod_name": "valid-pod", "top": 51}), "top must be an integer"),
+    ] {
+        let error = server.handle_call_tool("log_patterns", &args).await.unwrap_err();
+        assert!(error.to_string().starts_with(message), "{args}: {error}");
+    }
+}
+
+#[tokio::test]
+async fn list_deliveries_rejects_bad_arguments_before_dispatch() {
+    let server = ClusterMcpServer::new(Config::default());
+    for (arguments, expected) in [
+        (json!({"namespace": "--all-namespaces"}), "namespace"),
+        (json!({"namespace": 7}), "namespace must be a string"),
+        (json!({"source": "helmfile"}), "source must be argo, flux or helm"),
+        (json!({"source": ["helm"]}), "source must be a string"),
+    ] {
+        let error = server.handle_call_tool("list_deliveries", &arguments).await.unwrap_err();
+        assert!(error.to_string().contains(expected), "{arguments}: {error}");
+    }
+}
+
+#[test]
+fn list_deliveries_is_advertised() {
+    let tools = ClusterMcpServer::new(Config::default()).handle_list_tools();
+    let names: Vec<&str> =
+        tools["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+    assert!(names.contains(&"list_deliveries"), "{names:?}");
+    assert!(names.contains(&"verify_rollout"), "{names:?}");
 }

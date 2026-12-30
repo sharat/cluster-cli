@@ -1,0 +1,115 @@
+# Workloads for examples/e2e/test-log-patterns.sh.
+#
+# `api`, `db` and `agent` run the same script. With any VERSION but v1 they also log an
+# error and never become ready, so the rollout stalls with old and new pods
+# running side by side: the case `cluster logs --since-deploy` is for.
+# One List, because YAML anchors do not cross document boundaries.
+apiVersion: v1
+kind: List
+items:
+- apiVersion: v1
+  kind: Namespace
+  metadata:
+    name: log-patterns-e2e
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: app
+    namespace: log-patterns-e2e
+  data:
+    run.sh: |
+      i=0
+      while true; do
+        i=$((i + 1))
+        echo "{\"level\":\"info\",\"msg\":\"served request $i\",\"duration_ms\":$((i % 90)),\"path\":\"/orders/$i\"}"
+        echo "level=warn msg=\"slow query took ${i}ms\" table=orders"
+        if [ "$VERSION" != v1 ]; then
+          echo "ERROR cannot open ledger shard $i: permission denied"
+        fi
+        sleep 1
+      done
+- apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: api
+    namespace: log-patterns-e2e
+  spec:
+    replicas: 2
+    strategy:
+      rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    selector:
+      matchLabels: { app: api }
+    template:
+      metadata:
+        labels: { app: api }
+      spec: &pod
+        terminationGracePeriodSeconds: 1
+        containers:
+        - name: app
+          image: busybox:1.36
+          command: ["/bin/sh", "/app/run.sh"]
+          env:
+          - { name: VERSION, value: v1 }
+          readinessProbe:
+            exec: { command: ["/bin/sh", "-c", "[ $VERSION = v1 ]"] }
+            periodSeconds: 1
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 50m, memory: 32Mi }
+          volumeMounts:
+          - { name: app, mountPath: /app }
+        volumes:
+        - name: app
+          configMap: { name: app }
+- apiVersion: apps/v1
+  kind: StatefulSet
+  metadata:
+    name: db
+    namespace: log-patterns-e2e
+  spec:
+    replicas: 2
+    serviceName: db
+    podManagementPolicy: Parallel
+    selector:
+      matchLabels: { app: db }
+    template:
+      metadata:
+        labels: { app: db }
+      spec: *pod
+- apiVersion: apps/v1
+  kind: DaemonSet
+  metadata:
+    name: agent
+    namespace: log-patterns-e2e
+  spec:
+    updateStrategy:
+      rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    selector:
+      matchLabels: { app: agent }
+    template:
+      metadata:
+        labels: { app: agent }
+      spec: *pod
+# 10000 lines of about 250 bytes: the largest --tail must be readable.
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: bulk
+    namespace: log-patterns-e2e
+  spec:
+    terminationGracePeriodSeconds: 1
+    containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c"]
+      args:
+      - |
+        awk 'BEGIN {
+          pad = sprintf("%180s", ""); gsub(/ /, "x", pad)
+          for (i = 1; i <= 10000; i++) printf "INFO imported record id=%d batch=%d payload=%s\n", i, i % 7, pad
+        }'
+        touch /tmp/done
+        sleep 86400
+      readinessProbe:
+        exec: { command: ["test", "-f", "/tmp/done"] }
+        periodSeconds: 1

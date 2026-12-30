@@ -63,7 +63,7 @@ fn render_connection_blocker(f: &mut Frame, area: Rect, app: &AppState) {
     let block = Block::default()
         .title(" Connect to kubectl ")
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Red));
+        .border_style(Style::default().fg(theme::active().critical));
     let inner = block.inner(popup_area);
     f.render_widget(block, popup_area);
 
@@ -84,7 +84,7 @@ fn render_connection_blocker(f: &mut Frame, area: Rect, app: &AppState) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             "Connection required",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+            Style::default().fg(theme::active().critical).add_modifier(Modifier::BOLD),
         ))),
         rows[0],
     );
@@ -92,11 +92,20 @@ fn render_connection_blocker(f: &mut Frame, area: Rect, app: &AppState) {
     f.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled("Actions: ", Style::default().add_modifier(Modifier::BOLD)),
-            Span::styled("n", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "n",
+                Style::default().fg(theme::active().accent).add_modifier(Modifier::BOLD),
+            ),
             Span::raw(" choose namespace  "),
-            Span::styled("N", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "N",
+                Style::default().fg(theme::active().accent).add_modifier(Modifier::BOLD),
+            ),
             Span::raw(" enter namespace  "),
-            Span::styled("r", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "r",
+                Style::default().fg(theme::active().accent).add_modifier(Modifier::BOLD),
+            ),
             Span::raw(" retry"),
         ])),
         rows[2],
@@ -115,7 +124,7 @@ fn render_workload_popup(f: &mut Frame, area: Rect, app: &AppState) {
     let block = Block::default()
         .title(" Workloads [j/k] navigate [w/Esc] close ")
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_style(theme::focused_border_style());
     let inner = block.inner(popup_area);
     f.render_widget(block, popup_area);
 
@@ -153,7 +162,7 @@ fn workload_list_item(workload: &WorkloadSummary) -> ListItem<'static> {
         Line::from(vec![
             Span::styled(
                 format!("{:<4}", workload.kind.short_label()),
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme::active().accent).add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(workload.name.clone(), status_style),
@@ -167,7 +176,7 @@ fn workload_detail_lines(workload: &WorkloadSummary) -> Vec<Line<'static>> {
         Line::from(vec![
             Span::styled(
                 format!("{} ", workload.kind.short_label()),
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme::active().accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
                 workload.name.clone(),
@@ -199,7 +208,7 @@ fn workload_detail_lines(workload: &WorkloadSummary) -> Vec<Line<'static>> {
     } else {
         for event in workload.recent_events.iter().take(6) {
             let event_color = match event.event_type {
-                EventType::Warning => Color::Yellow,
+                EventType::Warning => theme::active().warning,
                 EventType::Normal => Color::Reset,
             };
             lines.push(Line::from(vec![
@@ -232,7 +241,7 @@ fn render_ns_popup(f: &mut Frame, area: Rect, app: &AppState) {
         Block::default()
             .title(" Switch Namespace (Enter to apply, Esc to cancel) ")
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan)),
+            .border_style(theme::focused_border_style()),
         popup_area,
     );
 
@@ -253,7 +262,7 @@ fn render_ns_list_popup(f: &mut Frame, area: Rect, app: &AppState) {
     let block = Block::default()
         .title(" Select Namespace (↑/↓ to navigate, Enter to select, Esc to cancel) ")
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_style(theme::focused_border_style());
 
     f.render_widget(block.clone(), popup_area);
 
@@ -274,12 +283,15 @@ fn render_ns_list_popup(f: &mut Frame, area: Rect, app: &AppState) {
         .map(|(i, ns)| {
             let (style, prefix) = if i == app.ns_list_cursor {
                 if ns.name == app.config.namespace {
-                    (Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD), "● ")
+                    (Style::default().fg(theme::active().accent).add_modifier(Modifier::BOLD), "● ")
                 } else {
-                    (Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD), "  ")
+                    (
+                        Style::default().fg(theme::active().warning).add_modifier(Modifier::BOLD),
+                        "  ",
+                    )
                 }
             } else if ns.name == app.config.namespace {
-                (Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD), "● ")
+                (Style::default().fg(theme::active().highlight).add_modifier(Modifier::BOLD), "● ")
             } else {
                 (Style::default(), "  ")
             };
@@ -309,7 +321,7 @@ fn render_refresh_popup(f: &mut Frame, area: Rect, app: &AppState) {
         Block::default()
             .title(" Refresh Interval in Seconds (Enter to apply, Esc to cancel) ")
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan)),
+            .border_style(theme::focused_border_style()),
         popup_area,
     );
 
@@ -330,7 +342,7 @@ fn render_export_popup(f: &mut Frame, area: Rect, app: &AppState) {
         Block::default()
             .title(" Export Pod Status to CSV (Enter to save, Esc to cancel) ")
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan)),
+            .border_style(theme::focused_border_style()),
         popup_area,
     );
 
@@ -366,14 +378,17 @@ fn render_header(f: &mut Frame, area: Rect, app: &AppState) {
     if let Some(cluster) = cluster_label {
         spans.push(Span::styled(
             format!("{cluster}  "),
-            Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD),
+            Style::default().fg(theme::active().highlight).add_modifier(Modifier::BOLD),
         ));
     }
 
-    spans.push(Span::styled(format!("ns:{ns}"), Style::default().fg(Color::Cyan)));
+    spans.push(Span::styled(format!("ns:{ns}"), Style::default().fg(theme::active().accent)));
 
     if let Some(node_pool) = app.config.node_pool_filter.as_deref() {
-        spans.push(Span::styled(format!("  pool:{node_pool}"), Style::default().fg(Color::Yellow)));
+        spans.push(Span::styled(
+            format!("  pool:{node_pool}"),
+            Style::default().fg(theme::active().warning),
+        ));
     }
 
     spans.push(Span::styled(format!("  {time}{refresh_info}  "), Style::default()));

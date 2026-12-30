@@ -1,0 +1,11 @@
+{
+  "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+  "kind": "Kustomization",
+  "metadata": {"name": "infra", "namespace": "flux-system"},
+  "spec": {"sourceRef": {"kind": "GitRepository", "name": "flux-system"}},
+  "status": {
+    "lastAppliedRevision": "main@sha1:aaaa",
+    "lastAttemptedRevision": "main@sha1:bbbb",
+    "conditions": [{"type": "Ready", "status": "False", "reason": "BuildFailed", "message": "kustomize build failed"}]
+  }
+}
