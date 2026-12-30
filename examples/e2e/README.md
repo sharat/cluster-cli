@@ -34,7 +34,7 @@ examples/e2e/
 ├── test-views.sh                  # Script to drive TUI and capture screenshots
 ├── convert-screenshots.sh         # Convert ANSI text to PNG images
 ├── test-local.sh                  # Local verification script
-└── ansi-to-png.js                 # Node.js helper for ANSI conversion
+└── ansi-to-png.js                 # Draws ANSI captures (incl. 24-bit color) as SVG/PNG
 ```
 
 ### Running Automated Tests Locally
@@ -58,7 +58,7 @@ sudo apt-get install tmux  # Ubuntu/Debian
 # Install screenshot conversion tools (choose one)
 cargo install termshot  # Option 1: Rust-based
 # or
-npm install -g ansi-to-svg && brew install librsvg  # Option 2: Node + SVG
+brew install node librsvg  # Option 2: ansi-to-png.js + rsvg-convert
 ```
 
 #### Running the Full E2E Test
@@ -88,6 +88,33 @@ kind delete cluster --name cluster-cli-e2e
 ```
 
 ---
+
+## 🚦 Progressive Delivery and Change Correlation
+
+`test-progressive.sh` runs real Argo Rollouts, Flagger, Argo CD and Flux controllers, makes good and bad changes, and checks the `cluster-core` parsers against the objects they produce. CI runs it as the "E2E Progressive" job.
+
+```bash
+# Keep the test cluster out of your own kubeconfig
+export KUBECONFIG=$(mktemp)
+kind create cluster --name cluster-cli-e2e
+./examples/e2e/test-progressive.sh /tmp/progressive
+kind delete cluster --name cluster-cli-e2e
+```
+
+It refuses to run unless the current context is a kind cluster on `127.0.0.1`. The captured JSON stays in the output directory, so the checks can be repeated without a cluster:
+
+```bash
+CLUSTER_E2E_DIR=/tmp/progressive cargo test -p cluster-core --test live_progressive -- --ignored
+```
+
+| Covered | Scenarios |
+|---|---|
+| Argo Rollouts | paused canary, finished canary, failed analysis, missed deadline, blue/green awaiting promotion, `workloadRef`, rollback |
+| Flagger | blue/green success and failure |
+| Workloads | image, config, restart, scale and rollback; StatefulSet and DaemonSet images; crash loop after a bad image |
+| Release ownership | Helm, Argo CD, Flux Kustomization, Flux HelmRelease |
+
+Weighted Flagger canaries are not covered: they need an ingress controller or a service mesh.
 
 ## 🔍 Manual Timeline Feature Testing
 
@@ -194,7 +221,8 @@ The `test-views.sh` script accepts a comma-separated list of views to capture:
 - `timeline` - Timeline view (if available on branch)
 - `rightsizing` - Right-sizing view (needs metrics-server; the CI workflow installs it in kind)
 - `help` - Help screen (`?`) with key bindings and the marker legend
-- `no-color` - Dashboard relaunched with `NO_COLOR=1`; relaunches the app, so list it last
+- `no-color` - Dashboard relaunched with `NO_COLOR=1`; relaunches the app, so list it after the other views
+- `themes` - Dashboard relaunched with `--theme tokyo-night` and `--theme catppuccin-latte` (`09-theme-tokyo-night`, `10-theme-catppuccin-latte`); relaunches the app, so list it last
 
 ---
 

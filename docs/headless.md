@@ -401,7 +401,7 @@ cluster logs --workload deploy/api --since-deploy --top 10 --json
 | `--top` | `<N>` | Patterns to show [default: 20] |
 | `--json` | flag | JSON output |
 
-`--tail` applies to each pod (1 to 10000 in this mode). As for MCP `get_logs`, each pod's output is limited to 256 KiB and names must be plain lowercase Kubernetes names; a pod over the limit is reported in `pods[].error` (lower `--tail`). `-c`, `-n` and `--context` work as for streaming. `--follow` cannot be combined with these flags. Without `-c`, `kubectl` picks a pod's default container.
+`--tail` applies to each pod (1 to 10000 in this mode). Up to 4 MiB is read per pod, and names must be plain lowercase Kubernetes names; a pod over the limit is reported in `pods[].error` (lower `--tail`). `-c`, `-n` and `--context` work as for streaming. `--follow` cannot be combined with these flags. Without `-c`, `kubectl` picks a pod's default container.
 
 Patterns are ranked with new errors first, then by line count weighted by level (error, warn, info, debug).
 
@@ -442,6 +442,75 @@ Patterns are ranked with new errors first, then by line count weighted by level 
 ```
 
 `level` is `error`, `warn`, `info`, `debug` or `unknown`. `examples` holds the first and latest matching line, cut at 300 characters, each with its own `trace_id` and `trace_url` when it has one. `first_seen` and `last_seen` come from Kubernetes timestamps. `notes` and empty fields are omitted.
+
+### cluster delivery
+
+Show Argo CD Applications, Flux resources and Helm releases, read with `kubectl get` only.
+
+```bash
+cluster delivery                        # all namespaces, plain text
+cluster delivery --verbose              # with messages and unhealthy resources
+cluster delivery --json                 # machine-readable
+cluster delivery --source helm -n shop  # one source, one namespace
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--json` | JSON output. It always includes every field. |
+| `--verbose` | More detail in the text output |
+| `--source argo\|flux\|helm` | Query one source |
+| `-n`, `--namespace` | Limit to one namespace. The default is **all namespaces**, not the config file `namespace`, because GitOps objects usually live in their own namespaces. |
+| `--context` | kubectl context to query (honored by this command) |
+
+Text markers: `!!` critical, `!` warning, `~` elevated, `✓` healthy.
+
+#### Output Structure
+
+```json
+{
+  "version": "1.0.0",
+  "data": {
+    "context": "prod-cluster",
+    "namespace": "all",
+    "summary": { "critical": 1, "warning": 0, "elevated": 0, "healthy": 0 },
+    "sources": {
+      "argo": { "status": "not_installed", "unavailable": { "applications.argoproj.io": "not_installed" } },
+      "flux": { "status": "available" },
+      "helm": { "status": "available" }
+    },
+    "argo": [],
+    "flux": [],
+    "helm": [
+      {
+        "namespace": "shop", "name": "web", "revision": 4, "status": "failed", "history": 4,
+        "last_modified": "2026-12-01T10:00:00Z",
+        "chart": "web", "chart_version": "1.2.3", "app_version": "unknown",
+        "failed": true, "stuck_pending": false, "severity": "critical"
+      }
+    ]
+  }
+}
+```
+
+**`sources.<name>`** (only queried sources are present): `status` is `available`, `not_installed` (no CRD), `forbidden` (RBAC) or `error`. `unavailable` lists the resource types that could not be read and why, and `detail` gives the kubectl message. A missing CRD or an RBAC denial is not a failure: the exit code is 0. The command fails only when every queried source returns `error`, for example when the cluster is unreachable.
+
+**`severity`** is `critical`, `warning`, `elevated` or `healthy`:
+
+| Severity | Argo CD | Flux | Helm (latest revision) |
+|----------|---------|------|------------------------|
+| critical | health `Degraded`, or last operation `Failed`/`Error` | `Ready=False` | `failed` |
+| warning | `OutOfSync`, `Progressing`, `Missing` | progressing | `pending-*`, `uninstalling` |
+| elevated | `Suspended`, `Unknown` | suspended, or `Ready` unknown | any other status except `deployed` |
+
+**`argo[]`**: `namespace`, `name`, `project`, `destination_server`, `destination_namespace`, `sync`, `health`, `revision` (short SHA), `repo` (credentials removed), `path`, `target_revision`, `operation_phase`, `operation_message`, `last_synced_at`, `reconciled_at`, `resources[]` (`kind`, `namespace`, `name`, `sync`, `health`, `message`; only those out of sync or not healthy), `severity`. For multi-source applications the first source is shown. ApplicationSets are not listed.
+
+**`flux[]`**: `kind` (`Kustomization`, `HelmRelease`, `GitRepository`, `OCIRepository`, `HelmRepository`), `namespace`, `name`, `ready`, `reason`, `message`, `applied_revision`, `attempted_revision`, `suspended`, `source`, `severity`.
+
+**`helm[]`**: the fields above. `history` counts stored revisions. `stuck_pending` means `pending-*` for more than 10 minutes. `chart`, `chart_version` and `app_version` come from the `helm.sh/chart` and `app.kubernetes.io/version` labels of the release's Deployments, StatefulSets and DaemonSets as they are now; they are `unknown` when the labels are missing or disagree (umbrella charts).
+
+#### Helm and Secrets
+
+Secret data is never read. See [Secret data is never read](configuration.md#secret-data-is-never-read). Listing Helm releases still needs the RBAC `list` permission on `secrets`; without it the Helm source reports `forbidden` (the built-in `view` role does not grant it). Releases stored with `HELM_DRIVER=configmap` are listed too.
 
 ### cluster verify
 

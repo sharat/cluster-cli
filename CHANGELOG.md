@@ -11,10 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Summarize logs as patterns with `cluster logs <pod> --patterns` or across a workload with `--workload deploy/<name>`, with counts, levels, examples and `--json`; also available as the `log_patterns` MCP tool
 - Mark log patterns that are new with `--new-since <time|duration>` or `--since-deploy`
 - Extract trace IDs from logs and link them to a tracing UI with `[logs] trace_url_template`
+- Add a TUI Delivery view (`D`) with GitOps and Helm tabs, severity markers, and drill-down from unhealthy resources to pod diagnosis
+- Add color themes: built-in dark and light themes alongside the default `terminal` theme, `theme`/`theme_dark`/`theme_light` settings and `--theme`, an `auto` mode that follows the terminal background, and a picker with live preview (`C`); `NO_COLOR` still wins
+- Add custom theme files, `cluster theme list`, and `cluster theme import` for Ghostty and iTerm2 color schemes
 - Experimental GPUI desktop app (`just desktop`) that watches every kubeconfig context at once, with a fleet overview, cluster detail, pod detail with live logs, namespace picker, and desktop notifications for new incidents and grade drops; supports an all-namespaces view and large fleets
 - Stream pod, node, and event changes between refreshes with read-only `kubectl get --watch`, so crash loops and new pods appear within a second instead of at the next refresh; disable with `--no-watch` or `watch = false`
 - Add cluster-wide health checks to the incident queue and score: unavailable APIServices, failed PersistentVolumes, namespaces stuck terminating, and admission webhooks that cannot be reached
 - Add `crd_checks` to flag custom resources (e.g. cert-manager Certificates, Flux Kustomizations, Argo CD Applications) whose Ready/Available/Healthy/Synced condition has been `False` for over 5 minutes or whose Argo health is Degraded/Missing
+- Add `cluster delivery` and the `list_deliveries` MCP tool to show Argo CD Applications, Flux resources and Helm releases, with a severity per item and `not_installed`/`forbidden` reported per source
 - Add `cluster verify <kind>/<name>`, a read-only rollout gate for CI/CD: it waits for a Deployment, StatefulSet or DaemonSet to roll out, watches the new pods for a settle window, reports failures with a likely cause and next command (`--json` for pipelines), and exits 0 healthy, 1 failed or regressed, 2 timed out, 3 usage or kubectl error
 - Add the MCP tool `verify_rollout`, the same check with `timeout_seconds` capped at 120 and `settle_seconds` at 30
 
@@ -39,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show a "metrics unavailable" warning in the TUI when `kubectl top` fails (e.g. no metrics-server) instead of silently showing empty usage
 
 ### Security
+- Reject any `kubectl get` of Secrets that could return their data; Helm releases are listed from names and labels only
 - Replace unmaintained `chrono` with `jiff` for timestamp handling (RUSTSEC-2026-0543)
 - Validate MCP resource names and bound request, response and log sizes; enforce `get_logs` limits of 1–10,000 lines and 256 KiB
 - Create log and CSV exports with owner-only permissions on Unix

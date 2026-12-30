@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Convert ANSI text screenshots to PNG images
-# Uses termshot, or ansi-to-svg (Node library) + rsvg-convert (librsvg) as a fallback
+# Uses termshot, or ansi-to-png.js + rsvg-convert (librsvg) as a fallback
 
 set -uo pipefail
 
@@ -51,8 +51,8 @@ convert_termshot() {
     termshot render --cols "$TERM_COLS" --rows "$TERM_ROWS" -o "$output" "$input" > /dev/null 2>&1
 }
 
-# ansi-to-svg has no CLI binary, so ansi-to-png.js calls it as a library
-convert_ansisvg() {
+# ansi-to-png.js draws an SVG (including 24-bit colors) for rsvg-convert
+convert_node() {
     local input="$1"
     local output="$2"
 
@@ -83,7 +83,7 @@ for txtfile in "$INPUT_DIR"/*.txt; do
     fi
     
     if [ "$success" = false ] && [ "$HAS_NODE" = true ] && [ "$HAS_RSVG" = true ]; then
-        if convert_ansisvg "$txtfile" "$pngfile" && is_png "$pngfile"; then
+        if convert_node "$txtfile" "$pngfile" && is_png "$pngfile"; then
             success=true
         else
             rm -f "$pngfile"
@@ -97,7 +97,7 @@ for txtfile in "$INPUT_DIR"/*.txt; do
         echo "  ERROR: No conversion tools available or all tools failed!"
         echo "  Install one of:"
         echo "    - termshot: cargo install termshot"
-        echo "    - ansi-to-svg + librsvg: npm install -g ansi-to-svg && apt install librsvg2-bin"
+        echo "    - node + librsvg: apt install librsvg2-bin"
         ((failed++))
     fi
 done

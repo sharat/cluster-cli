@@ -1,0 +1,3 @@
+image: nginx:1.27.3-alpine
+# Stored only in Helm's release payload; the e2e test asserts cluster-cli never prints it.
+marker: helm-payload-marker-7f3a

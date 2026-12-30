@@ -12,6 +12,7 @@ use crate::app::AppState;
 use crate::ui::theme;
 
 const SECTIONS: &[(&str, &[(&str, &str)])] = &[
+    ("Any view", &[("?", "This help"), ("C", "Pick a color theme")]),
     (
         "Dashboard",
         &[
@@ -22,6 +23,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("t", "Incident timeline"),
             ("T", "Timeline for the selected incident (Incident Queue)"),
             ("u", "Right-sizing"),
+            ("D", "Delivery: Argo CD, Flux and Helm"),
             ("w", "Workloads"),
             ("/", "Filter pods by name"),
             ("s", "Cycle pod sort order"),
@@ -53,6 +55,16 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     ("Right-sizing", &[("j k", "Scroll"), ("r", "Refresh"), ("Esc, q", "Back")]),
+    (
+        "Delivery",
+        &[
+            ("Tab", "Switch between GitOps and Helm"),
+            ("j k, Enter", "Select and open an item, then its pods"),
+            ("PgUp PgDn", "Scroll item details"),
+            ("a", "All namespaces or the current one"),
+            ("r, Esc q", "Refresh, or back"),
+        ],
+    ),
     (
         "Markers",
         &[
@@ -129,7 +141,9 @@ mod tests {
     fn lists_every_view_and_the_markers() {
         let app = AppState::new(Config::default());
         let text = rendered(80, 70, &app);
-        for section in ["Dashboard", "Pod detail", "Node detail", "Timeline", "Right-sizing"] {
+        for section in
+            ["Dashboard", "Pod detail", "Node detail", "Timeline", "Right-sizing", "Delivery"]
+        {
             assert!(text.contains(section), "{section} missing:\n{text}");
         }
         assert!(text.contains("Critical, warning, elevated, healthy"), "{text}");
