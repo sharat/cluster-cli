@@ -153,7 +153,7 @@ fn shorten(text: &mut String) {
 pub fn mcp_tool() -> Value {
     json!({
         "name": "log_patterns",
-        "description": "Summarize the logs of a pod or workload (at most 256 KiB per pod) as patterns with counts, levels, examples and trace IDs, optionally marking patterns that are new since a time or the latest rollout. Much smaller than raw logs. Give pod_name or workload.",
+        "description": "Summarize the logs of a pod or workload (at most 4 MiB read per pod) as patterns with counts, levels, examples and trace IDs, optionally marking patterns that are new since a time or the latest rollout. Much smaller than raw logs. Give pod_name or workload.",
         "inputSchema": {
             "type": "object",
             "properties": {

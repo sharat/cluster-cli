@@ -14,6 +14,9 @@ pub const DEFAULT_LOG_TAIL: u64 = 100;
 pub const MIN_LOG_TAIL: u64 = 1;
 pub const MAX_LOG_TAIL: u64 = 10_000;
 const LOG_STDOUT_LIMIT: usize = 256 * 1024;
+/// For logs that are summarized, not returned: [`MAX_LOG_TAIL`] lines of about
+/// 400 bytes. At most `workload_logs::MAX_PODS` of these are held at once.
+const LOG_SUMMARY_LIMIT: usize = 4 * 1024 * 1024;
 const LOG_STDERR_LIMIT: usize = 16 * 1024;
 
 fn is_dns_label(value: &str) -> bool {
@@ -57,6 +60,7 @@ pub struct PodLogRequest<'a> {
     container: Option<&'a str>,
     tail: u64,
     timestamps: bool,
+    stdout_limit: usize,
 }
 
 impl<'a> PodLogRequest<'a> {
@@ -77,12 +81,21 @@ impl<'a> PodLogRequest<'a> {
                 "tail must be an integer from {MIN_LOG_TAIL} to {MAX_LOG_TAIL}"
             )));
         }
-        Ok(Self { namespace, pod_name, container, tail, timestamps: false })
+        Ok(Self {
+            namespace,
+            pod_name,
+            container,
+            tail,
+            timestamps: false,
+            stdout_limit: LOG_STDOUT_LIMIT,
+        })
     }
 
-    /// Prefix every line with its RFC 3339 timestamp.
-    pub fn with_timestamps(mut self) -> Self {
+    /// Read logs to summarize them: every line is prefixed with its RFC 3339
+    /// timestamp, and more output is accepted than when it is returned as is.
+    pub fn for_summary(mut self) -> Self {
         self.timestamps = true;
+        self.stdout_limit = LOG_SUMMARY_LIMIT;
         self
     }
 
@@ -110,9 +123,14 @@ pub async fn fetch_pod_logs(request: PodLogRequest<'_>) -> Result<String, Kubect
     }
     request.add_args(&mut command);
 
-    let output = timeout(KUBECTL_TIMEOUT, capture_log_output(command)).await.map_err(|_| {
-        KubectlError::new(format!("kubectl logs timed out after {}s", KUBECTL_TIMEOUT.as_secs()))
-    })??;
+    let output = timeout(KUBECTL_TIMEOUT, capture_log_output(command, request.stdout_limit))
+        .await
+        .map_err(|_| {
+            KubectlError::new(format!(
+                "kubectl logs timed out after {}s",
+                KUBECTL_TIMEOUT.as_secs()
+            ))
+        })??;
     if !output.status.success() {
         let stderr = strip_klog_lines(&String::from_utf8_lossy(&output.stderr));
         return Err(KubectlError::new(format!("kubectl logs failed: {}", stderr.trim())));
@@ -120,7 +138,10 @@ pub async fn fetch_pod_logs(request: PodLogRequest<'_>) -> Result<String, Kubect
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-async fn capture_log_output(mut command: Command) -> Result<Output, KubectlError> {
+async fn capture_log_output(
+    mut command: Command,
+    stdout_limit: usize,
+) -> Result<Output, KubectlError> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -133,7 +154,7 @@ async fn capture_log_output(mut command: Command) -> Result<Output, KubectlError
     // Read both pipes concurrently so one full pipe cannot stall the other.
     // Returning early or timing out drops and kills the child.
     let (stdout, stderr, status) = tokio::try_join!(
-        read_log_pipe(stdout, LOG_STDOUT_LIMIT, "stdout"),
+        read_log_pipe(stdout, stdout_limit, "stdout"),
         read_log_pipe(stderr, LOG_STDERR_LIMIT, "stderr"),
         async {
             child
@@ -187,9 +208,19 @@ mod tests {
     #[test]
     fn timestamps_are_requested_before_the_pod_name() {
         let mut command = kubectl_command();
-        PodLogRequest::new("ns", "pod", None, 1).unwrap().with_timestamps().add_args(&mut command);
+        PodLogRequest::new("ns", "pod", None, 1).unwrap().for_summary().add_args(&mut command);
         let args: Vec<_> = command.as_std().get_args().collect();
         assert_eq!(args, ["logs", "--namespace=ns", "--tail=1", "--timestamps", "--", "pod"]);
+    }
+
+    #[test]
+    fn only_summaries_may_read_more_than_the_response_limit() {
+        let request = PodLogRequest::new("ns", "pod", None, MAX_LOG_TAIL).unwrap();
+        assert_eq!(request.stdout_limit, LOG_STDOUT_LIMIT);
+        // The timestamps of the largest tail alone are over that limit.
+        let timestamps = MAX_LOG_TAIL as usize * "2026-10-14T06:30:15.123456789Z ".len();
+        assert!(timestamps > LOG_STDOUT_LIMIT);
+        assert!(request.for_summary().stdout_limit > 10 * timestamps);
     }
 
     #[test]
@@ -243,15 +274,20 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn subprocess_capture_enforces_limits_on_both_pipes() {
-        for (limit, stream, redirect) in
-            [(LOG_STDOUT_LIMIT, "stdout", ""), (LOG_STDERR_LIMIT, "stderr", " >&2")]
-        {
+        for (stdout_limit, limit, stream, redirect) in [
+            (LOG_STDOUT_LIMIT, LOG_STDOUT_LIMIT, "stdout", ""),
+            (LOG_SUMMARY_LIMIT, LOG_SUMMARY_LIMIT, "stdout", ""),
+            (LOG_SUMMARY_LIMIT, LOG_STDERR_LIMIT, "stderr", " >&2"),
+        ] {
             let mut command = Command::new("/bin/sh");
             command.args(["-c", &format!("exec head -c {} /dev/zero{redirect}", limit + 1)]);
-            let err = timeout(std::time::Duration::from_secs(5), capture_log_output(command))
-                .await
-                .expect("subprocess capture must not stall")
-                .unwrap_err();
+            let err = timeout(
+                std::time::Duration::from_secs(5),
+                capture_log_output(command, stdout_limit),
+            )
+            .await
+            .expect("subprocess capture must not stall")
+            .unwrap_err();
             assert_eq!(err.to_string(), format!("kubectl logs {stream} exceeds {limit} bytes"));
         }
     }

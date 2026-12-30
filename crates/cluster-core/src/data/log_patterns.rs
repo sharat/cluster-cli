@@ -10,7 +10,8 @@
 //!    durations, sizes, numbers, quoted strings, numbers inside file paths and
 //!    identifiers, and Kubernetes pod-name hashes. JSON lines are flattened to
 //!    `level=.. msg=.. key=<*>` so that the message stays readable; quoted
-//!    `msg`/`error` values and HTTP request lines are kept and masked inside.
+//!    `msg`/`error` values, klog messages and HTTP request lines are kept and
+//!    masked inside.
 //! 4. Group: clusters are bucketed by level, token count and the first two
 //!    tokens. A line joins a cluster when at least 80% of the informative
 //!    tokens (those that are not a bare placeholder or `key=<*>`) are equal;
@@ -456,15 +457,8 @@ fn detect_level(line: &str, json: Option<&serde_json::Map<String, Value>>) -> Lo
         }
     }
 
-    // klog: I0102 15:04:05.000000
-    let bytes = line.as_bytes();
-    if bytes.len() > 5 && bytes[1..5].iter().all(u8::is_ascii_digit) && bytes[5] == b' ' {
-        match bytes[0] {
-            b'E' | b'F' => return LogLevel::Error,
-            b'W' => return LogLevel::Warn,
-            b'I' => return LogLevel::Info,
-            _ => {}
-        }
+    if let Some(level) = klog_level(line) {
+        return level;
     }
 
     // A level word near the start: upper case ("ERROR"), bracketed
@@ -493,6 +487,23 @@ fn detect_level(line: &str, json: Option<&serde_json::Map<String, Value>>) -> Lo
         return LogLevel::Error;
     }
     LogLevel::Unknown
+}
+
+/// The level of a klog line, `I0102 15:04:05.000000 1 file.go:9] "message"`,
+/// or `None` if the line does not start with that header.
+fn klog_level(line: &str) -> Option<LogLevel> {
+    let bytes = line.as_bytes();
+    let digits = |from, to| bytes.get(from..to).is_some_and(|b| b.iter().all(u8::is_ascii_digit));
+    if !(digits(1, 5) && bytes.get(5) == Some(&b' ') && digits(6, 8) && bytes.get(8) == Some(&b':'))
+    {
+        return None;
+    }
+    match bytes[0] {
+        b'E' | b'F' => Some(LogLevel::Error),
+        b'W' => Some(LogLevel::Warn),
+        b'I' => Some(LogLevel::Info),
+        _ => None,
+    }
 }
 
 // ---- masking --------------------------------------------------------------
@@ -550,12 +561,19 @@ fn json_tokens(object: &serde_json::Map<String, Value>, level: LogLevel) -> Vec<
 }
 
 fn text_tokens(line: &str) -> Vec<String> {
-    mask_quotes(line).split_whitespace().take(MAX_TOKENS).map(mask_word).collect()
+    let klog = klog_level(line).is_some();
+    let mut tokens: Vec<String> =
+        mask_quotes(line, klog).split_whitespace().take(MAX_TOKENS).map(mask_word).collect();
+    if klog {
+        // The header holds the date; left in, every pattern would be new at midnight.
+        tokens[0].replace_range(1.., WILD);
+    }
+    tokens
 }
 
 /// Replace quoted strings with `<*>`, except messages, errors and HTTP
 /// request lines, whose words stay (and are masked one by one).
-fn mask_quotes(line: &str) -> String {
+fn mask_quotes(line: &str, klog: bool) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while let Some(start) = rest.find(['"', '\'']) {
@@ -571,8 +589,11 @@ fn mask_quotes(line: &str) -> String {
             continue;
         };
         let inner = &body[..end];
+        // klog writes its message as the first quoted string after `file.go:9] `.
+        let klog_message = klog && out.is_empty() && before.ends_with("] ");
         out.push_str(before);
-        let kept = ["msg=", "message=", "error=", "err="].iter().any(|k| before.ends_with(k))
+        let kept = klog_message
+            || ["msg=", "message=", "error=", "err="].iter().any(|k| before.ends_with(k))
             || ["GET ", "POST ", "PUT ", "DELETE ", "PATCH ", "HEAD ", "OPTIONS "]
                 .iter()
                 .any(|m| inner.starts_with(m));

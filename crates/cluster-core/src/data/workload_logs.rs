@@ -298,8 +298,7 @@ pub async fn collect_patterns(request: &PatternRequest, logs: &LogsConfig) -> Re
         .map(|name| PodLogRequest::new(namespace, name, container, tail))
         .collect::<Result<Vec<_>, _>>()?;
     let outputs =
-        join_all(requests.into_iter().map(|request| fetch_pod_logs(request.with_timestamps())))
-            .await;
+        join_all(requests.into_iter().map(|request| fetch_pod_logs(request.for_summary()))).await;
 
     let mut miner = Miner::new();
     let mut pods = Vec::with_capacity(names.len());

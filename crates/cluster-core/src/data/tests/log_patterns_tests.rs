@@ -44,7 +44,7 @@ fn variables_are_masked_across_line_formats() {
         // klog
         (
             "E0102 15:04:05.000000 1 reflector.go:138] failed",
-            "E0102 <*> <*> reflector.go:<*>] failed",
+            "E<*> <*> <*> reflector.go:<*>] failed",
         ),
         // nginx access log
         (
@@ -292,4 +292,36 @@ fn ten_thousand_lines_are_mined_quickly() {
     assert_eq!(mined.total_lines, 10_000);
     assert!(mined.patterns.len() < 20);
     assert!(elapsed.as_secs() < 5, "{elapsed:?}");
+}
+
+/// Lines as written by kube-controller-manager.
+#[test]
+fn klog_keeps_the_message_and_masks_the_date() {
+    assert_eq!(
+        mask_line(
+            r#"E1230 10:19:22.123456       1 horizontal.go:275] "Unhandled Error" err="failed to query scale: Unauthorized" logger="UnhandledError""#
+        ),
+        "E<*> <*> <*> horizontal.go:<*>] Unhandled Error err=failed to query scale: Unauthorized logger=<*>"
+    );
+    // Only the message is kept: later quoted values stay masked.
+    assert_eq!(
+        mask_line(
+            r#"I1230 10:19:22.123456 1 replica_set.go:9] "Synced" "shop/api-1" key="shop/api""#
+        ),
+        "I<*> <*> <*> replica_set.go:<*>] Synced <*> key=<*>"
+    );
+    // Not klog: a word that merely looks like the header, or a quoted value.
+    assert_eq!(mask_line("E1230 is the part number"), "E1230 is the part number");
+}
+
+#[test]
+fn a_klog_error_is_not_new_after_midnight() {
+    let mut miner = Miner::new();
+    miner.add(None, r#"2026-12-30T23:59:59Z E1230 23:59:59.000001 1 hpa.go:275] "Unhandled Error" err="no metrics""#);
+    miner.add(None, r#"2026-12-31T00:00:05Z E1231 00:00:05.000001 1 hpa.go:275] "Unhandled Error" err="no metrics""#);
+    // Same file, different message: a pattern of its own.
+    miner.add(None, r#"2026-12-31T00:00:06Z E1231 00:00:06.000001 1 hpa.go:310] "Scale target missing" err="not found""#);
+    let mined = miner.finish(Some("2026-12-31T00:00:00Z".parse().unwrap()), None);
+    let seen: Vec<_> = mined.patterns.iter().map(|p| (p.count, p.new)).collect();
+    assert_eq!(seen, [(1, true), (2, false)], "{:?}", mined.patterns);
 }

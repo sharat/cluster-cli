@@ -330,7 +330,7 @@ Summarize the logs of a pod, or of all pods of a workload, as patterns. Far smal
 - `since_deploy` (boolean, optional): Mark patterns new since the latest rollout
 - `top` (integer, optional): Number of patterns (default: 20, maximum: 50)
 
-Names and limits are those of `get_logs`: each pod's log output is limited to 256 KiB, and a pod over it is reported in `pods[].error` (lower `tail`).
+Names and `tail` follow the rules of `get_logs`. Because the logs are summarized rather than returned, up to 4 MiB is read per pod instead of 256 KiB; a pod over that is reported in `pods[].error` (lower `tail`).
 
 **Returns**: the same data as [`cluster logs --patterns --json`](headless.md#log-patterns), with one example per pattern cut at 200 characters.
 
